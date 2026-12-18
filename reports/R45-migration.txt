@@ -1,0 +1,1 @@
+Six chart source files extracted as unchanged top-level function declarations. Original app.js reconstructed byte-for-byte. Generated module passes node --check. Browser and Windows tests pending. Shared lexical scope retained.

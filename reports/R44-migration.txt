@@ -1,0 +1,2 @@
+R44: 18 source fragments; exact original JS byte sequence preserved. Generated HTML differs from fixed R43 only in title. Node syntax check passed. No browser or Windows execution test. Legacy application-bundle.html is no longer included; retain until local validation. Fragments share one module scope; not independent ES modules.
+SHA256: 3d56f40f247859f7dcac54e5553566f4e9c88bcec6695d1d254e1df3cd9cc101

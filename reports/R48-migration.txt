@@ -1,0 +1,1 @@
+R48: removed duplicate desktop launch/toolsHome/animateHome/formulaHome controls and their bindings. Existing category navigation, search, mobile shortcuts and contextual timeHome retained. No calculation edits. Both scripts pass syntax checks. Browser runtime not tested.

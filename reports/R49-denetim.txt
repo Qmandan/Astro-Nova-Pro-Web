@@ -1,0 +1,10 @@
+R49 STATIK DENETIM
+Kaynak: R48 ve onceki guncelleme paketleri.
+Birlesik kaynak HTML ile birebir ayni: BASARILI
+ZIP CRC: BASARILI
+HTML ayristirma: BASARILI
+Statik yinelenen ID: []
+JavaScript sozdizimi (iki script): BASARILI
+Tarayici: ERR_BLOCKED_BY_ADMINISTRATOR; test edilemedi.
+Swiss Ephemeris sayisal referans testi, Uranyen kesin temas, asteroidler, dinamik menu ve mobil test: BEKLIYOR.
+R48 hesaplama kodu degistirilmedi.
