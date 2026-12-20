@@ -1,0 +1,50 @@
+name: Astro Nova Pro Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout validated release
+        uses: actions/checkout@v4
+        with:
+          ref: v1.0.0-rc.1
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare application
+        run: |
+          mkdir -p publish
+          cp www/index.html publish/
+          cp www/manifest.webmanifest publish/
+          cp www/pwa.js publish/
+          cp www/sw.js publish/
+          cp -r www/icons publish/
+          cp www/*.txt publish/
+          touch publish/.nojekyll
+
+      - name: Upload application
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: publish
+
+      - name: Deploy Astro Nova Pro
+        id: deployment
+        uses: actions/deploy-pages@v4
