@@ -1,0 +1,60 @@
+name: Astro Nova Pro Audit
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Source integrity
+        shell: powershell
+        run: |
+          & .\scripts\audit.ps1
+
+      - name: Run regression tests
+        shell: powershell
+        run: |
+          $passed = 0
+          $failed = 0
+          $files = @(Get-ChildItem tests -Filter *.cjs -File)
+
+          if ($files.Count -eq 0) {
+            throw "No test files found"
+          }
+
+          foreach ($file in $files) {
+            Write-Host "TEST: $($file.Name)"
+            & node $file.FullName
+
+            if ($LASTEXITCODE -eq 0) {
+              $passed++
+              Write-Host "PASS: $($file.Name)"
+            } else {
+              $failed++
+              Write-Host "FAIL: $($file.Name)"
+            }
+          }
+
+          Write-Host "TOTAL: $($files.Count)"
+          Write-Host "PASSED: $passed"
+          Write-Host "FAILED: $failed"
+
+          if ($failed -gt 0) {
+            exit 1
+          }
