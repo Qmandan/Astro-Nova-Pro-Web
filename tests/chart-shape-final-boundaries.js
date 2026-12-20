@@ -1,0 +1,10 @@
+const fs=require('fs'),path=require('path');
+const s=fs.readFileSync(path.join(__dirname,'../src/astrology/audit.js'),'utf8');
+const get=n=>s.split('\n').find(l=>l.startsWith('const '+n+'='));
+const start=s.indexOf('function r29ChartTypes('),end=s.indexOf('\n// Geometrical candidate',start);
+const run=new Function([get('r29Norm'),get('r29Wrap'),get('r29Dist'),get('r29Valid'),s.slice(start,end),'return r29ChartTypes;'].join('\n'))();
+const norm=x=>((x%360)+360)%360;
+const cases=[];const add=(name,v,pred,expected)=>cases.push({name,v,pred,expected});
+for(const [d,ok] of [[5.99999,true],[6,true],[6.00001,false]])add('tripod-'+d,[0,0,0,120+d,120+d,120+d,240,240,240,240],c=>c.id==='splay'&&c.tripod,ok);
+for(const [d,ok] of [[59.99999,true],[60,true],[60.00001,false]])add('splash-gap-'+d,[0,d,90,120,150,180,210,240,270,300],c=>c.id==='splash',ok);
+let failures=[],counts={};for(const t of cases){let fail=0;for(let k=0;k<3600;k++){const got=run(t.v.map(x=>norm(x+k/10))).candidates.some(t.pred);if(got!==t.expected){fail++;if(fail===1)failures.push({name:t.name,rotation:k/10,got,expected:t.expected});}}counts[t.name]={pass:3600-fail,fail};}console.log(JSON.stringify({counts,failures},null,2));if(failures.length)process.exitCode=1;

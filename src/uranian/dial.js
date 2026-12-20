@@ -5,7 +5,8 @@ function uranianDialLabelMetrics(sym, caption, showSym) {
     captionSize:Math.min(9,30/Math.max(1,caption.length)*1.6),
     captionOffset:showSym?12:3};
 }
-function uranianDialLayout(list, focus, d) {
+function uranianDialXY(x,r,d,clockwise=false){return [320+(clockwise?1:-1)*r*Math.sin(2*Math.PI*x/d),320-r*Math.cos(2*Math.PI*x/d)];}
+function uranianDialLayout(list, focus, d, clockwise=false) {
   const placed=[], omitted=[], dense=list.length>56, radius=dense?14:19;
   const ordered=[focus,...list.filter(o=>o!==focus)];
   const rings=dense?[235,200,165,130]:[235,190,145];
@@ -13,13 +14,13 @@ function uranianDialLayout(list, focus, d) {
     const count=Math.floor(Math.PI/Math.asin((2*radius+3)/(2*r)));
     return Array.from({length:count},(_,i)=>{
       const a=focus.x+i*d/count,t=2*Math.PI*a/d;
-      return {a,r,x:320+r*Math.sin(t),y:320-r*Math.cos(t)};
+      const [x,y]=uranianDialXY(a,r,d,clockwise); return {a,r,x,y};
     });
   });
   for(const o of ordered){
     let best=-1,cost=Infinity;
     for(let i=0;i<slots.length;i++){
-      const v=slots[i],gap=Math.abs(((v.a-o.x+d/2)%d+d)%d-d/2);
+      const v=slots[i],gap=Math.abs(uGap(v.a,o.x,d));
       const c=gap/d+(235-v.r)/10000;
       if(c<cost){cost=c;best=i;}
     }
@@ -119,19 +120,17 @@ function uranian(A2, B, J, T, N, X, minorNames, minorVals) {
   s2 += uranianProgressExactTable(exactHits,d,T,J,E2,combinedExact);
   s2 += uranianCombinedTable(combinedExact);
   const uv = drawOptions.dial || {};
+  const clockwise=uv.clockwise===true;
   const fields2 = { degree: "Cisim derecesi", minute: "Cisim dakikası", sym: "Simgeler", ruler: "Ölçek sayıları", ticks: "Ölçek çizgileri", link: "Kılavuz çizgileri", focus: "Odak ekseni", hits: "Orta nokta işaretleri", center: "Merkez bilgisi" };
   const visible = (k) => uv[k] ?? !["degree", "minute"].includes(k);
-  s2 += '<details id="dialView" ' + (cfg.openDialView ? "open" : "") + '><summary>Kadran görünümü</summary><div class="vpGrid">' + Object.entries(fields2).map(([k, n2]) => '<label><input type="checkbox" data-dv="' + k + '" ' + (visible(k) ? "checked" : "") + ">" + n2 + "</label>").join("") + "</div><small>Cisim değerleri seçili kadrana göre gösterilir. Kuzey 0° sabittir.</small></details>";
+  s2 += '<details id="dialView" ' + (cfg.openDialView ? "open" : "") + '><summary>Kadran görünümü</summary><label>Derecelendirme yönü <select id="uDialDirection"><option value="ccw" ' + (!clockwise?"selected":"") + '>Saat yönünün tersine</option><option value="cw" ' + (clockwise?"selected":"") + '>Saat yönünde</option></select></label><div class="vpGrid">' + Object.entries(fields2).map(([k, n2]) => '<label><input type="checkbox" data-dv="' + k + '" ' + (visible(k) ? "checked" : "") + ">" + n2 + "</label>").join("") + "</div><small>Cisim değerleri seçili kadrana göre gösterilir. Kuzey 0° sabittir.</small></details>";
   s2 += box(button("gotoPics", "Gezegen resimlerine git"));
   s2 +=  '<details id="uAstPick" '+(cfg.openUA?'open':'')+'><summary>Asteroid seçimi · '+uranianAsteroidSelection(cfg,ast.length).length+' / '+ast.length+' seçili</summary>' +
     '<div><button type="button" data-ua-mode="default">Varsayılan 8</button> <button type="button" data-ua-mode="all">Tümünü seç</button> <button type="button" data-ua-mode="none">Temizle</button></div>' +
     box(
     ast.map((n2, i2) => '<span class="minorPick"><input type=checkbox aria-label="' + esc(n2) + ' seç" data-u="ua' + i2 + '" ' + (cfg["ua" + i2] ?? (cfg.ua && i2 < 8) ? "checked" : "") + ">" + infoButton(i2, n2) + "</span>").join("")
   ) + "</details>";
-  let xy = (x, r2) => [
-    320 + r2 * Math.sin(2 * Math.PI * x / d),
-    320 - r2 * Math.cos(2 * Math.PI * x / d)
-  ], svg = '<svg viewBox="0 0 640 640" aria-label="Uranyen ' + scaleName(d) + ' kadranı"><circle cx="320" cy="320" r="314" fill="#f6f9fe" stroke="#193559" stroke-width="2"/>';
+  let xy = (x, r2) => uranianDialXY(x,r2,d,clockwise), svg = '<svg viewBox="0 0 640 640" aria-label="Uranyen ' + scaleName(d) + ' kadranı"><circle cx="320" cy="320" r="314" fill="#f6f9fe" stroke="#193559" stroke-width="2"/>';
   function ln(x, r2, y, t2, c, w = 1) {
     let [a2, b] = xy(x, r2), [u, v] = xy(y, t2);
     svg += '<line x1="' + a2 + '" y1="' + b + '" x2="' + u + '" y2="' + v + '" stroke="' + c + '" stroke-width="' + w + '"/>';
@@ -161,7 +160,7 @@ function uranian(A2, B, J, T, N, X, minorNames, minorVals) {
   svg += '<path data-north="0" d="M320 5 l-6 11 h12 Z" fill="#193559"/>';
   if (visible("focus")) ln(z, 258, z + d / 2, 258, "#d69c35", 2);
   if (visible("hits")) for (let r2 of hits.slice(0, 12)) ln(r2.mid, 94, r2.mid, 121, "#cd7941", 2);
-  const layout=uranianDialLayout(list,q,d);
+  const layout=uranianDialLayout(list,q,d,clockwise);
   layout.placed.forEach(({o:o2,a:a2,r:r2}) => {
     if (visible("link")) ln(o2.x, 257, a2, r2, o2.col);
     let [x, y] = xy(a2, r2);
@@ -225,7 +224,7 @@ function uranian(A2, B, J, T, N, X, minorNames, minorVals) {
     };
     $("dialView").onchange = (e3) => {
       e3.stopPropagation();
-      drawOptions.dial = { ...uv, [e3.target.dataset.dv]: e3.target.checked };
+      drawOptions.dial = e3.target.id === "uDialDirection" ? {...uv,clockwise:e3.target.value==="cw"} : {...uv,[e3.target.dataset.dv]:e3.target.checked};
       cfg.openDialView = true;
       try {
         localStorage.anChartView = JSON.stringify(drawOptions);

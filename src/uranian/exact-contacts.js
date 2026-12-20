@@ -1,6 +1,6 @@
 function uranianExactContacts(rows, movers, d, from, to, step=1/8) {
   if(![22.5,45,90,360].includes(d)||!Number.isFinite(from)||!Number.isFinite(to)||!(to>from)||!Number.isFinite(step)||step<=0) throw Error('Geçersiz tarama');
-  const norm=(x,m=360)=>((x%m)+m)%m;
+  
   const targets=new Map(), events=[], missing=[];
   for(const r of rows) {
     if(!uValid(r.mid)){missing.push({name:r.n,error:'Geçersiz natal orta nokta'});continue;}
@@ -18,7 +18,7 @@ function uranianExactContacts(rows, movers, d, from, to, step=1/8) {
       for(const hit of found){
         const v=mover.read(hit.t);
         if(!v||!Number.isFinite(v[0])||!Number.isFinite(v[1]))throw Error('Kesin temas konumu veya hızı eksik');
-        if(Math.abs(norm(v[0]-hit.angle+180)-180)>1e-6)throw Error('Kesin temas kalıntısı 0,000001° sınırını aştı');
+        if(Math.abs(uGap(v[0],hit.angle,360))>1e-6)throw Error('Kesin temas kalıntısı 0,000001° sınırını aştı');
         const speed=v[1], direction=Math.abs(speed)<=1e-7?'Durağan':speed>0?'Direkt':'Retrograd';
         for(const n of targets.get(hit.angle)) staged.push({t:hit.t,angle:hit.angle,mover:mover.n,target:n,speed,direction});
       }

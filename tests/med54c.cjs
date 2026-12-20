@@ -1,0 +1,2 @@
+const a=require('node:assert/strict'),{canonShiftRelations:f}=require('../src/astrology/temperament-interpretation');
+const r=f();a.equal(r.rows.length,4);a.deepEqual(r.rows.map(x=>x.from),['Sıcak','Soğuk','Nemli','Kuru']);a.deepEqual(r.rows.map(x=>x.to),['Safravî','Balgamî','Balgamî','Sevdavî']);a.match(r.rows[3].text,/uzun süre/);a.match(r.compound,/§40/);a.match(r.causes,/on altı/);a.match(r.causes,/§41–43/);a.match(r.limit,/gelecekteki/);a.match(r.source,/63–64/);a.ok(r.rows.every(x=>x.locator.includes('§39')));console.log('MED54C: 10 assertions passed');

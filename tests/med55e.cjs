@@ -1,0 +1,2 @@
+const a=require('node:assert/strict'),{searchOrganRanks:s,canonOrganRanks:c}=require('../src/astrology/temperament-interpretation');
+a.deepEqual(c().groups[1].items.slice(9),['Beyin','Yağ dokusu','Yağlı sıvı','Deri']);a.equal(s('KARACİĞER')[0].rows[0].rank,3);a.equal(s('karaciğer')[2].rows[0].rank,9);a.equal(s('xyz').flatMap(g=>g.rows).length,0);a.equal(s('').flatMap(g=>g.rows).length,48);a.equal(s('deri')[1].rows[0].rank,13);console.log('6 assertions passed');

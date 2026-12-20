@@ -1,0 +1,14 @@
+const a=require('node:assert/strict'),{interpretMixture:f}=require('../src/astrology/temperament-interpretation');
+const d=(hot,cold,wet,dry)=>({status:'calculated',scores:{hot,cold,wet,dry},balance:{}});
+a.equal(f(d(4,5,2,7)).adjacent,'Safravî');
+a.equal(f(d(2,7,4,5)).adjacent,'Balgamî');
+a.equal(f(d(2,4,1,2)).adjacent,null);
+a.match(f(d(2,4,1,2)).text,/eşit/);
+a.equal(f(d(4,4,2,7)).adjacent,null);
+a.equal(f(d(4,4,2,2)).adjacent,null);
+a.equal(f(d(0,0,2,7)).available,false);
+a.equal(f({...d(4,5,2,7),status:'unavailable'}).available,false);
+a.equal(f(d(-1,5,2,7)).available,false);
+a.match(f(d(4,5,2,7)).adjacentText,/anlamına gelmez/);
+a.match(f(d(4,5,2,7)).axes[0].text,/44,44/);
+console.log('MED52F: 11 assertions passed');

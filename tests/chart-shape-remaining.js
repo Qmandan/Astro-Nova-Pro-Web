@@ -1,0 +1,12 @@
+const fs=require('fs'),path=require('path');
+const s=fs.readFileSync(path.join(__dirname,'../src/astrology/audit.js'),'utf8');
+const get=n=>s.split('\n').find(l=>l.startsWith('const '+n+'='));
+const start=s.indexOf('function r29ChartTypes('),end=s.indexOf('\n// Geometrical candidate',start);
+const run=new Function([get('r29Norm'),get('r29Wrap'),get('r29Dist'),get('r29Valid'),s.slice(start,end),'return r29ChartTypes;'].join('\n'))();
+const norm=x=>((x%360)+360)%360;
+const cases=[];const add=(name,v,pred,expected)=>cases.push({name,v,pred,expected});
+for(const [d,ok] of [[59.99999,false],[60,true],[60.00001,true]])add('bucket-nearest-'+d,[0,15,30,45,60,75,90,105,120,120+d],c=>c.id==='bucket'&&c.handle===9,ok);
+for(const [span,fan] of [[119.99999,true],[120,true],[120.00001,false]])add('fan-span-'+span,[...Array.from({length:9},(_,i)=>i*span/8),240],c=>c.id==='bucket'&&c.handle===9&&c.src==='townley',fan);
+for(const [d,ok] of [[59.99999,false],[60,true],[60.00001,true]])add('seesaw-gap-'+d,[0,15,30,45,60,60+d,75+d,90+d,105+d,120+d],c=>c.id==='seesaw',ok);
+for(const [d,ok] of [[49.99999,false],[50,true],[50.00001,true]])add('splay-gap-'+d,[0,10,20,20+d,30+d,40+d,180,190,200,210],c=>c.id==='splay',ok);
+let failures=[],counts={};for(const t of cases){let fail=0;for(let k=0;k<3600;k++){const got=run(t.v.map(x=>norm(x+k/10))).candidates.some(t.pred);if(got!==t.expected){fail++;if(fail===1)failures.push({name:t.name,rotation:k/10,got,expected:t.expected});}}counts[t.name]={pass:3600-fail,fail};}console.log(JSON.stringify({counts,failures},null,2));if(failures.length)process.exitCode=1;

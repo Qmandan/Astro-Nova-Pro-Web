@@ -1,0 +1,4 @@
+const fs=require('fs'),assert=require('assert'),vm=require('vm');
+const s=fs.readFileSync('src/ui/app.js','utf8');const start=s.indexOf('    let medPrefs={');const end=s.indexOf('    let astroWeights;',start);const code=s.slice(start,end);assert(start>=0&&end>start);
+for(const value of ['auto','0','1','2','3','4','5','6','invalid',null]){const elements={medOrb:{},medExtended:{},medLord:{}};let saved=JSON.stringify({method:'B',extended:true,lord:value,weights:{A:{asc:3}}});const ctx={localStorage:{getItem:()=>saved,setItem:(k,v)=>saved=v},$:k=>elements[k]};vm.runInNewContext(code+'\nsaveMedPrefs();',ctx);assert.equal(elements.medLord.value, ['auto','0','1','2','3','4','5','6'].includes(value)?value:'auto');assert.equal(elements.medOrb.value,'B');assert.equal(JSON.parse(saved).weights.A.asc,3);}
+assert(fs.readFileSync('www/index.html','utf8').includes(s));console.log('10 preference scenarios passed; source/HTML match');

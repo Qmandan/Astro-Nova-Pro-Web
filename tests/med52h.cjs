@@ -1,0 +1,3 @@
+const a=require('node:assert/strict'),{interpretCanon:f}=require('../src/astrology/temperament-interpretation');
+for(const [h,m,c] of [[0,0,'Mutedil'],[1,0,'Sıcak'],[-1,0,'Soğuk'],[0,1,'Nemli'],[0,-1,'Kuru'],[1,1,'Demevî'],[1,-1,'Safravî'],[-1,1,'Balgamî'],[-1,-1,'Sevdavî']]){const r=f({status:'calculated',balance:{heat:h,moisture:m},mathematicalClass:c});a.equal(r.available,true);a.equal(r.kind,h&&m?'İki nitelik yönü':h||m?'Tek nitelik yönü':'Sayısal eşitlik');a.match(r.limit,/belirlemez/);}
+a.equal(f(null).available,false);a.equal(f({status:'unavailable'}).available,false);console.log('MED52H: 29 assertions passed');

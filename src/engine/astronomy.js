@@ -1,16 +1,27 @@
 // astronomy.js
 // R23 event engine: bounded sampling, verified roots, circular coordinates.
 // The sampling contract cannot guarantee detection of arbitrary sub-grid oscillations.
+// Session-level warning: sampling is not a proof of completeness.
+function anScanCompletenessNotice(){
+  if(typeof document==='undefined'||!document.body)return;
+  if(document.getElementById('anScanCompletenessNotice'))return;
+  const el=document.createElement('div');
+  el.id='anScanCompletenessNotice';el.setAttribute('role','status');
+  el.style.cssText='position:fixed;bottom:12px;left:12px;right:12px;z-index:9999;max-width:760px;margin:auto;padding:10px 14px;border:1px solid #a16207;border-radius:8px;background:#fff7df;color:#713f12;font:13px/1.5 system-ui;box-shadow:0 2px 8px #0002';
+  el.textContent='Tarama uyarısı: Bulunan temaslar veya durağanlıklar, bütün olası olayların bulunduğunu garanti etmez. Boş sonuç, kesin olarak olay yok anlamına gelmez.';
+  const close=document.createElement('button');close.type='button';close.textContent='Kapat';close.style.cssText='margin-left:12px;cursor:pointer';close.onclick=()=>el.remove();el.appendChild(close);document.body.appendChild(el);
+}
 function crossings(sample, targets, from, to, step = 1/8) {
+  anScanCompletenessNotice();
   if(![from,to,step].every(Number.isFinite)||!(from<to)||!(step>0))throw Error("Geçersiz zaman aralığı");
   if(!Array.isArray(targets)||!targets.every(Number.isFinite))throw Error("Geçersiz hedef açısı");
-  const wrap=x=>((x+180)%360+360)%360-180;
-  const norm=x=>((x%360)+360)%360;
+  const wrap=x=>{const r=x%360;return r>=180?r-360:r< -180?r+360:r===0?0:r;};
+  const norm=x=>{const r=x%360;return r<0?(r+360)%360:r===0?0:r;};
   const unique=new Map();
   for(const angle of targets)if(!unique.has(norm(angle)))unique.set(norm(angle),angle);
   const list=[...unique.values()];
   if(!list.length)return [];
-  const delta=Math.min(step/64,1/64);
+  const delta=Math.min(step/256,1/256);
   const read=t=>{
     const r=sample(t);
     if(!r||r.length<2||!Number.isFinite(r[0])||!Number.isFinite(r[1]))throw Error("Konum veya hız verisi eksik");
@@ -68,9 +79,15 @@ function crossings(sample, targets, from, to, step = 1/8) {
     }
     prior=u;
   }
+  // Split at independently searched velocity reversals, including sub-grid pairs.
+  const stations=motionStations(t=>read(t)[1],from,to,step);
+  if(stations.missing)throw Error("Kesin temas taraması belirsiz: durağanlık veya efemeris verisi doğrulanamadı");
+  const cuts=stations.events.map(e=>e.t).filter(t=>t>from&&t<to).sort((a,b)=>a-b);
+  let ci=0;
   let a=from,u=read(a);
   while(a<to){
-    const b=Math.min(to,a+delta);if(!(b>a))throw Error("Zaman adımı sayısal çözünürlükten küçük");
+    while(ci<cuts.length&&cuts[ci]<=a)ci++;
+    const b=Math.min(to,a+delta,cuts[ci]??Infinity);if(!(b>a))throw Error("Zaman adımı sayısal çözünürlükten küçük");
     const v=read(b);
     if(u[1]!==0&&v[1]!==0&&Math.sign(u[1])!==Math.sign(v[1])){
       const m=solve(a,b,t=>read(t)[1],1e-7),z=read(m);
@@ -87,52 +104,77 @@ function crossings(sample, targets, from, to, step = 1/8) {
     }else segment(a,b,u,v);
     a=b;u=v;
   }
-  return out.sort((a,b)=>a.t-b.t||a.angle-b.angle);
+  out.sort((a,b)=>a.t-b.t||a.angle-b.angle);
+  // A sampled search cannot certify absence of arbitrary sub-grid contacts.
+  Object.defineProperty(out,"completenessCertified",{value:false,enumerable:false});
+  return out;
 }
 function motionStations(read,from,to,step=.25){
+  if(typeof anScanCompletenessNotice==='function')anScanCompletenessNotice();
   if(![from,to,step].every(Number.isFinite)||!(from<to)||!(step>0))throw Error("Geçersiz tarama aralığı");
-  const delta=Math.min(step/64,1/64),events=[];
+  const delta=Math.min(step/256,1/256),events=[];
   let missing=false,prev=null,zeroStart=null,zeroEnd=null;
+  const unresolved=[];
+  const diagnostics={missingData:0,rootFailure:0,zeroPlateau:0,examples:[]};
+  const issue=(kind,t)=>{diagnostics[kind]++;if(diagnostics.examples.length<30)diagnostics.examples.push({kind,t});};
   const safe=t=>{try{const v=read(t);return Number.isFinite(v)?v:null;}catch{return null;}};
   const solve=(a,b,u,v)=>{
     for(let i=0;i<64;i++){
       const m=a+(b-a)/2;if(m===a||m===b)break;
-      const w=safe(m);if(w===null)return null;if(w===0)return m;
+      const w=safe(m);if(w===null){unresolved.push({kind:"missingDuringRoot",lower:a,upper:b,leftSpeed:u,rightSpeed:v});return null;}if(w===0)return m;
       if(Math.sign(w)===Math.sign(u)){a=m;u=w;}else{b=m;v=w;}
     }
     const t=Math.abs(u)<=Math.abs(v)?a:b;const w=safe(t);
-    return w!==null&&Math.abs(w)<=1e-7?t:null;
+    if(w!==null&&Math.abs(w)<=1e-7)return t;
+    unresolved.push({kind:w===null?"missingDuringRoot":"suspectedDiscontinuity",lower:a,upper:b,leftSpeed:u,rightSpeed:v,residual:w});return null;
   };
+  // Quadratic extremum probe between regular samples; heuristic, not a proof.
+  const extra=[];
+  for(let a=from;a<to;){
+    const b=Math.min(to,a+delta),m=a+(b-a)/2;
+    const u=safe(a),v=safe(m),w=safe(b);
+    if(v===null)extra.push(m);
+    if(u!==null&&v!==null&&w!==null){
+      const d=u-2*v+w;
+      if(d!==0&&Math.sign(u)===Math.sign(w)){
+        const x=(u-w)/(2*d);
+        if(Math.abs(x)<1){const t=m+x*(b-a)/2;if(t>a&&t<b){const q=safe(t);if(q===null||q===0||Math.sign(q)!==Math.sign(u))extra.push(t);}}
+      }
+    }
+    if(!(b>a))throw Error("Invalid step");a=b;
+  }
+  let ei=0;
   for(let t=from;;){
     const v=safe(t);
-    if(v===null){missing=true;prev=null;zeroStart=zeroEnd=null;}
+    if(v===null){issue("missingData",t);missing=true;prev=null;zeroStart=zeroEnd=null;}
     else if(v===0){
       // A left-boundary zero can be classified only using a valid preceding sign.
-      if(t===from){const w=safe(from-delta);if(w!==null&&w!==0)prev={t:from-delta,v:w};else if(w===null)missing=true;}
+      if(t===from){const w=safe(from-delta);if(w!==null&&w!==0)prev={t:from-delta,v:w};else if(w===null){issue("missingData",from-delta);missing=true;}}
       if(zeroStart===null)zeroStart=t;zeroEnd=t;
     }else{
       if(prev&&Math.sign(prev.v)!==Math.sign(v)){
         let root=null;
         if(zeroStart!==null){
           if(zeroStart===zeroEnd)root=zeroStart;
-          else missing=true; // interval of exact zero, unique time is undetermined
+          else {issue("zeroPlateau",zeroStart);missing=true;} // interval of exact zero, unique time is undetermined
         }else root=solve(prev.t,t,prev.v,v);
-        if(root===null)missing=true;
+        if(root===null){if(zeroStart===null)issue("rootFailure",t);missing=true;}
         else if(root>=from&&root<to)events.push({t:root,retro:v<0});
       }
       prev={t,v};zeroStart=zeroEnd=null;
     }
     if(t===to)break;
-    const next=Math.min(to,t+delta);if(!(next>t))throw Error("Zaman adımı sayısal çözünürlükten küçük");t=next;
+    while(ei<extra.length&&extra[ei]<=t)ei++;
+    const next=Math.min(to,from+(Math.floor((t-from)/delta+1e-7)+1)*delta,extra[ei]??Infinity);if(!(next>t))throw Error("Zaman adımı sayısal çözünürlükten küçük");t=next;
   }
-  return {events,missing};
+  return {events,missing,resolutionDays:delta,diagnostics,extraProbes:extra.length,unresolved,completenessCertified:false};
 }
 // Reuse the exact event solver for actual sign and natal-house boundary crossings.
 // A tangent (direction zero) is not an ingress. Invalid/missing natal cusps do not
 // produce a guessed house number. Each object is a separate transaction.
 function transitBoundaryEvents(read,from,to,step,cusps=null,stationBody=null,stationEngine=null){
   const signs=Array.from({length:12},(_,i)=>i*30);
-  const norm=x=>((x%360)+360)%360;
+  const norm=x=>{const r=x%360;return r<0?(r+360)%360:r===0?0:r;};
   let valid=Array.isArray(cusps)&&cusps.length===12&&cusps.every(Number.isFinite);
   if(valid){const gaps=cusps.map((x,i)=>norm(cusps[(i+1)%12]-x));valid=gaps.every(x=>x>0)&&Math.abs(gaps.reduce((a,b)=>a+b,0)-360)<1e-6;}
   const out=[];
@@ -170,7 +212,7 @@ function eclipticToEq(lambda, epsilon) {
 // R33 geocentric apparent equatorial coordinates of date. East longitude
 // and north latitude positive; GAST in degrees, H positive toward west.
 const R33_D=Math.PI/180,R33_R=6371.0088;
-const r33Norm=x=>((x%360)+360)%360,r33Signed=x=>r33Norm(x+180)-180;
+const r33Norm=x=>{const r=x%360;return r<0?(r+360)%360:r===0?0:r;},r33Signed=x=>{const r=x%360;return r>=180?r-360:r< -180?r+360:r===0?0:r;};
 const r33Sin=x=>Math.sin(x*R33_D),r33Cos=x=>Math.cos(x*R33_D);
 const r33Clamp=x=>Math.max(-1,Math.min(1,x));
 function r33ValidEq(q){return Array.isArray(q)&&q.length>=2&&q.slice(0,2).every(Number.isFinite)&&q[0]>=0&&q[0]<360&&Math.abs(q[1])<90;}

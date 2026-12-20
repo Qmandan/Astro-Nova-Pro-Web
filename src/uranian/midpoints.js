@@ -1,9 +1,9 @@
 // Angular contract: zodiac positions in [0,360), selected dial period D.
 // Midpoint equations solve 2M = A+B (mod 360); the two roots are 180° apart.
-function uNorm(x,m=360){return ((x%m)+m)%m;}
+function uNorm(x,m=360){const r=x%m;return r<0?(r+m)%m:r===0?0:r;}
 function uValid(x){return Number.isFinite(x)&&x>=0&&x<360;}
 function uDial(d){return [360,90,45,22.5].includes(d);}
-function uGap(a,b,d=360){return uNorm(a-b+d/2,d)-d/2;}
+function uGap(a,b,d=360){const r=(a-b)%d;return r>=d/2?r-d:r< -d/2?r+d:r===0?0:r;}
 function uMidpointGeometry(a,b,d){
   if(!uValid(a)||!uValid(b)||!uDial(d))return null;
   const delta=uGap(b,a),equal=Math.abs(Math.abs(delta)-180)<=1e-10;
@@ -47,7 +47,7 @@ function uranianFocusFilter(rows,mode,orb){
 }
 function uranianTimedLayers(natal, progressed, labels, extraNatal=[], extraProgressed=[]) {
   const valid=x=>Number.isFinite(x)&&x>=0&&x<360;
-  const norm=x=>((x%360)+360)%360;
+  const norm=x=>uNorm(x,360);
   const arc=solarArcSigned(natal?.[0],progressed?.[0]);
   const ids=[0,1,2,3,4,5,6,7,8,9,10,29,30];
   return {arc,progressed:ids.filter(i=>valid(progressed?.[i])).map(i=>({n:labels[i],y:progressed[i]})).concat(extraProgressed.filter(o=>valid(o?.x)).map(o=>({n:o.n,y:o.x}))),directed:ids.filter(i=>arc!==null&&valid(natal?.[i])).map(i=>({n:labels[i],y:norm(natal[i]+arc)})).concat(arc===null?[]:extraNatal.filter(o=>valid(o?.x)).map(o=>({n:o.n,y:norm(o.x+arc)})))};

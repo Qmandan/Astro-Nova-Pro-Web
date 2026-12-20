@@ -1491,6 +1491,7 @@ function r29LillyScreen(T,engine,policy){
 const R40_PALETTE=["#007b89","#a23aad","#c05a16","#3157b6","#a53662","#348343"];
 const r40States=new WeakMap(),r40Mounted=new Set();
 function r40Orbs(){
+ 
  const base=[1,3,6,8,10][cfg.patternOrb??2]??6;
  return Object.fromEntries(R40_ANGLES.map(a=>[a,Number.isFinite(cfg.r40Orbs?.[a])&&cfg.r40Orbs[a]>=0&&cfg.r40Orbs[a]<=15?cfg.r40Orbs[a]:R40_MINOR.has(a)?Math.min(base,2):base]));
 }
@@ -2764,7 +2765,7 @@ function masterPanel() {
 var viewGroups = [
   ["Gezegen etiketleri", { "glyphs": "Gezegen glifleri", "deg": "Derece °", "min": "Dakika ′", "sign": "Burç simgesi", "retro": "Retro ℞", "ticks": "Konum işaretleri", "guides": "Kılavuz çizgileri", legend: "Renk açıklaması" }],
   ["Ek gösterge etiketleri", { tags: "Ad", pointDeg: "Derece °", pointSign: "Burç simgesi", pointMin: "Dakika ′" }],
-  ["Evler ve eksenler", { degreeRuler: "1° derece cetveli", hideHouses: "Evleri göster", hideAxes: "Eksenleri göster", hLines: "Ev çizgileri", hNums: "Ev numaraları", axes: "Eksen çizgileri", axisNames: "AC · MC · DC · IC", rim: "Dış halka yazıları", cusps: "Ev başlangıçları", rimDeg: "Ev derecesi", rimMin: "Ev dakikası", rimSign: "Dış burç simgeleri" }],
+  ["Evler ve eksenler", { degreeRuler: "1° derece cetveli", hideHouses: "Evleri göster", hideAxes: "Eksenleri göster", hLines: "Ev çizgileri", hNums: "Ev numaraları", axes: "Eksen çizgileri", axisNames: "AC · MC · DC · IC", rim: "Dış halka yazıları", cusps: "Ev başlangıç etiketleri", rimDeg: "Ev derecesi", rimMin: "Ev dakikası", rimSign: "Dış burç simgeleri" }],
   ["Açı çizgileri", { aspect: "Ana açılar", a60: "Altmışlık 60°", a90: "Kare 90°", a120: "Üçgen 120°", a180: "Karşıt 180°" }]
 ];
 html("vpFields", viewGroups.map(([t2, obj], i2) => "<details " + (!i2 ? "open" : "") + "><summary>" + t2 + "</summary><div class=vpGrid>" + Object.entries(obj).map(([k, v]) => '<label><input type=checkbox id="' + ({ deg: "showDegrees", cusps: "showCusps", aspect: "showAspects" }[k] || "vp_" + k) + '" data-vp="' + k + '">' + v + "</label>").join("") + "</div></details>").join(""));
@@ -2774,10 +2775,11 @@ try {
   for (const k of [...viewInputs.map((el) => el.dataset.vp), "rounded", "lastDeg", "lastMin", "extras"]) if (!k.startsWith("hide") && typeof saved[k] === "boolean") drawOptions[k] = saved[k];
   if (Array.isArray(saved.hiddenPoints)) drawOptions.hiddenPoints = saved.hiddenPoints.filter((k) => typeof k === "string");
   if (saved.dial && typeof saved.dial === "object") drawOptions.dial = saved.dial;
-  if (Number.isFinite(saved.orb)) drawOptions.orb = Math.min(15, Math.max(0, saved.orb));
+  drawOptions.orb = 6;
 } catch {
 }
 function syncView() {
+  
   if (!$("vpFields").children.length) return;
   const v = drawOptions;
   v.labels = v.deg !== false || v.min !== false || v.sign !== false;
@@ -2823,7 +2825,25 @@ $("labelQuick").onclick = () => {
   }
   applyView();
 };
+$("viewSavePersonal").onclick = () => {
+  try {
+    localStorage.setItem("anPersonalChartView", JSON.stringify({view:drawOptions, layers:layerKeys}));
+    msg("Kişisel varsayılan görünüm kaydedildi.");
+  } catch { msg("Kişisel görünüm kaydedilemedi."); }
+};
+$("viewLoadPersonal").onclick = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("anPersonalChartView") || "null");
+    if (!saved || !saved.view || !Array.isArray(saved.layers)) { msg("Kayıtlı kişisel görünüm yok."); return; }
+    if (!confirm("Kayıtlı kişisel görünüm ve gösterge seçimleri geri yüklensin mi?")) return;
+    drawOptions = {...saved.view,orb:drawOptions.orb};
+    layerKeys = saved.layers.filter(k => typeof k === "string");
+    applyView();
+    msg("Kişisel görünüm geri yüklendi.");
+  } catch { msg("Kişisel görünüm geri yüklenemedi."); }
+};
 $("viewReset").onclick = () => {
+  if (!confirm("Harita görünümü fabrika ayarlarına dönsün mü?")) return;
   drawOptions = { aspect: true, labels: true, cusps: true, orb: 6, dial: drawOptions.dial };
   layerKeys = layerKeys.filter((k) => !["hideHouses","hideAxes"].includes(k));
   applyView();
@@ -2899,9 +2919,10 @@ function inspectPoint(i2) {
 function normalizeSearch(s2) {
   return s2.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replaceAll("ı", "i").trim();
 }
+const analysisEnglish = ["Royal Stars", "Behenian Fixed Stars", "Antiscia Contra Antiscia", "Out of Bounds OOB", "Moon Phase Lunar Phase", "Arabic Parts Lots", "Formula Workshop", "House System Comparison", "Zodiac Comparison", "Parallel Contra Parallel Declination", "Elements Modalities", "Temperament", "Almuten Figuris", "Point Almuten", "Mutual Reception", "Synthesis Shadow", "Uranian Dial Midpoints 90 45 22.5", "Eclipses", "Transit Sky", "Transit Natal Chart", "Solar Return SR", "Solar Arc Güneş Yayı", "Lunar Return LR", "Secondary Progressions", "Minor Progressions", "Synastry", "Draconic Chart", "Divisional Charts Varga", "Nakshatra Pada", "Vimshottari Dasha", "Vedic Yogas", "Graha Rashi Drishti", "Ashtakavarga", "Shadbala", "Atmakaraka", "Rahu Ketu", "Multiple Chart Comparison", "Aspect Scanner Exact Contact", "Daily Ephemeris", "Minor Bodies Asteroids Chiron", "Fixed Star Catalog", "Horary Astrology", "Time Lords Profections", "Astrocartography", "Reports Archive", "Tools Center", "Dynamic Event Report", "Graphic Ephemeris", "Electional Astrology", "Composite Chart", "Davison Chart", "Harmonics Age Harmonic", "Relocation", "Planet Asteroid Returns", "Lunar Phase Return", "Prenatal Lunation", "Rising Setting", "Planetary Hours", "Aspect Matrix", "Aspect Patterns Chart Shapes Grand Trine Grand Cross Yod", "Transit Animation", "Lunar Calendar Void of Course Moon VOC", "Birth Time Scan Rectification", "Tertiary Progressions", "Symbolic Directions", "Four Charts", "Sky Aspect Calendar", "Archive Search", "Event Rectification", "JPL Swiss Ephemeris DE440 BSP", "Primary Directions", "Paran Crossings", "Engine Tests", "Sources References Bibliography", "Medical Astrology"];
 function filterButtons(node, q) {
   let terms = normalizeSearch(q).split(/\s+/), shown2 = 0, heading;
-  const directMatch = terms.some(Boolean) && [...node.querySelectorAll("button[data-page]")].some((b) => terms.every((t2) => normalizeSearch(b.textContent).includes(t2)));
+  const directMatch = terms.some(Boolean) && [...node.querySelectorAll("button[data-page]")].some((b) => terms.every((t2) => normalizeSearch(b.textContent+" "+(analysisEnglish[Number(b.dataset.page)-1]||"")).includes(t2)));
   for (const b of node.children) {
     if (b.tagName === "H4") {
       heading = b;
@@ -2910,7 +2931,7 @@ function filterButtons(node, q) {
     }
     if (b.tagName !== "BUTTON") continue;
     const keys = { 1: "natal", 42: "horary soru", 63: "rektifikasyon doğum saati", 69: "rektifikasyon", 17: "uranian dial 22,5 22.5 90 orta nokta", 21: "solar return", 23: "lunar return", 40: "asteroit asteroid chiron", 70: "de440 bsp", 73: "motor testler cl",74:"nihai kaynak referans bibliyografya kitap pdf" };
-    let raw = normalizeSearch([directMatch ? "" : heading?.textContent, b.textContent, keys[b.dataset.page]].join(" "));
+    let raw = normalizeSearch([directMatch ? "" : heading?.textContent, b.textContent, analysisEnglish[Number(b.dataset.page)-1], keys[b.dataset.page]].join(" "));
     b.hidden = !terms.every((t2) => raw.includes(t2));
     if (!b.hidden) {
       shown2++;
@@ -2921,7 +2942,7 @@ function filterButtons(node, q) {
   return shown2;
 }
 function toolList(fold) {
-  return studyGroups.map(([category, ids2], k) => '<h4 data-group="' + k + '" ' + (fold ? 'tabindex="0" role="button" aria-expanded="false"' : "") + ">" + category + "</h4>" + ids2.map((n2) => '<button class="grp' + k + '" data-page="' + n2 + '">' + pad(n2) + " · " + titles[n2 - 1] + "</button>").join("")).join("");
+  return studyGroups.map(([category, ids2], k) => '<h4 data-group="' + k + '" ' + (fold ? 'tabindex="0" role="button" aria-expanded="false"' : "") + ">" + category + "</h4>" + ids2.map((n2) => '<button class="grp' + k + '" data-page="' + n2 + '">' + pad(n2) + " · " + titles[n2 - 1] + " · " + analysisEnglish[n2-1] + "</button>").join("")).join("");
 }
 function finder(categories = false) {
   const tiles = studyGroups.map(([title, ids2], i2) => '<button data-category="' + i2 + '">' + title + "<span>" + ids2.length + " ›</span></button>").join("");
@@ -3024,6 +3045,59 @@ function classicalHousePoints(a,w){
   if(!classicalWeights(w,14)||!a||!Array.from(a.slice(0,7)).every(uValid)||a.length<29||!Array.from(a.slice(17,29)).every(uValid))return null;
   const houses=Array.from({length:7},(_,i)=>houseIndex(a[i],a));
   return houses.every(h=>Number.isInteger(h)&&h>=1&&h<=12)?{houses,points:houses.map(h=>w[h-1])}:null;
+}
+// MED51U: partial Lord of Geniture candidate; shared Egyptian bounds, not verified Lilly profile.
+// MED51V: provisional motion and solar dignity components, degrees/day.
+function classicalAccidentalV(i,a,speeds){
+ const speed=speeds?.[i], mean=[3548,47436,3548,3548,1887,299,121][i]/3600;
+ const motion=i<2?0:Number.isFinite(speed)?(speed>0?4:speed<0?-5:0):null;
+ const pace=Number.isFinite(speed)?(Math.abs(speed)>mean?2:Math.abs(speed)<mean?-2:0):null;
+ const d=((a[0]-a[i])%360+360)%360, distance=Math.min(d,360-d);
+ const orientation=i===0?0:i===1?(d===0||d===180?0:d>180?2:-2):d===0||d===180?0:((i>=4)===(d<180)?2:-2);
+ const solar=i===0?0:distance<=17/60+1e-10?5:distance<=8.5&&Math.floor(a[0]/30)===Math.floor(a[i]/30)?-5:distance<17?-4:5;
+ return {motion,pace,orientation,solar,complete:motion!==null&&pace!==null};
+}
+// MED51W: provisional longitude-only aspect and star scoring; 1 degree tolerance is an implementation choice.
+function classicalContactsW(i,a,stars){
+ const dist=(x,y)=>Math.abs(((x-y+540)%360)-180), near=(x,y,t=0)=>Math.abs(dist(x,y)-t)<=1;
+ let aspects=0,nodes=0,fixed=0;const details=[];
+ for(const j of [3,5,4,6]){if(i===j)continue;const good=j===3||j===5;for(const [angle,points] of (good?[[0,5],[120,4],[60,3]]:[[0,-5],[180,-4],[90,-3]])){if(near(a[i],a[j],angle)){aspects+=points;details.push([j,angle,points]);}}}
+ const node=a[10];if(Number.isFinite(node)){if(near(a[i],node))nodes+=4;if(near(a[i],(node+180)%360))nodes-=4;}
+ for(const [name,points] of [['Regulus',6],['Spica',5],['Algol',-5]])if(Number.isFinite(stars?.[name])&&near(a[i],stars[name]))fixed+=points;
+ return {aspects,nodes,fixed,details,contactsComplete:Number.isFinite(node)&&['Regulus','Spica','Algol'].every(n=>Number.isFinite(stars?.[n]))};
+}
+// MED51Y: provisional longitude enclosure and mutual domicile/exaltation reception.
+function classicalRelationsY(i,a,sect,dignities=r30Dignities){
+ if(!Number.isInteger(i)||i<0||i>6||a.length<7||!Array.from(a.slice(0,7)).every(x=>Number.isFinite(x)&&x>=0&&x<360))return {enclosure:null,reception:null,receptionPairs:[],enclosureCandidate:null};
+ const others=Array.from({length:7},(_,j)=>j).filter(j=>j!==i).map(j=>({j,d:((a[j]-a[i])%360+360)%360})).sort((x,y)=>x.d-y.d);
+ const tied=others.some((x,k)=>x.d===0||(k>0&&x.d===others[k-1].d));
+ const enclosureCandidate=tied?null:([others[0].j,others[others.length-1].j].sort().join(',')==='4,6');
+ // Longitude neighbours alone do not establish historical besiegement.
+ const enclosure=enclosureCandidate===false?0:null;
+ const own=dignities(a[i],sect), receptionPairs=[];
+ for(const {j} of others){const other=dignities(a[j],sect);
+ const domicile=own[0]===j&&other[0]===i, exaltation=own[1]===j&&other[1]===i;
+ const mixed=(own[0]===j&&other[1]===i)||(own[1]===j&&other[0]===i);
+ if(domicile||exaltation||mixed)receptionPairs.push({j,domicile,exaltation,mixed,points:domicile?5:exaltation?4:null});
+ }
+ const reception=receptionPairs.some(p=>p.points===5)?5:receptionPairs.some(p=>p.points===4)?4:receptionPairs.length?null:0;
+ return {enclosure,reception,receptionPairs,enclosureCandidate};
+}
+function classicalLordCandidateU(a,sect,speeds,stars){
+  const hp=classicalHousePoints(a,[5,3,1,4,3,0,4,0,2,5,4,0,0,0]);
+  if(!hp||![0,1].includes(sect))return null;
+  const rows=Array.from({length:7},(_,i)=>{
+    const x=a[i],k=Math.floor(x/30),d=r30Dignities(x,sect).map(v=>v===null?[]:[v]);
+    const positive=d.reduce((s,rs,j)=>s+(rs.includes(i)?[5,4,3,2,1][j]:0),0);
+    const opposite=r30Dignities((x+180)%360,sect).map(v=>v===null?[]:[v]);
+    const essential=positive-(opposite[0].includes(i)?5:0)-(opposite[1].includes(i)?4:0)-(positive===0?5:0);
+    const house=[5,3,1,4,3,-2,4,-2,2,5,4,-5][hp.houses[i]-1];
+    const extra=classicalAccidentalV(i,a,speeds), contacts=classicalContactsW(i,a,stars); const relations=classicalRelationsY(i,a,sect); return {i,essential,house,...extra,...contacts,...relations,total:essential+house+(extra.motion??0)+(extra.pace??0)+extra.orientation+extra.solar+contacts.aspects+contacts.nodes+contacts.fixed};
+  });
+  const max=Math.max(...rows.map(r=>r.total)), candidates=rows.filter(r=>r.total===max).map(r=>r.i);
+  const complete=rows.every(r=>r.complete&&r.contactsComplete);
+  const ranked=rows.slice().sort((a,b)=>b.total-a.total);
+  return {rows,candidates,complete,scoreGap:complete?ranked[0].total-ranked[1].total:null,selected:complete&&candidates.length===1?candidates[0]:-1};
 }
 function classicalMatrixTotals(rows,edits={},manual=false){
   const totals=Array(7).fill(0);
@@ -3241,13 +3315,14 @@ function layerMenu(){
  const visible=v=>keys.has(v.key)!==v.invert;
  const entries=[...defs.values()].filter(v=>!['hideHouses','hideAxes'].includes(v.key));
  const index=new Map(entries.map((v,i)=>[v.key,i]));
- show('Astrolojik Göstergeler','<input id=layerSearch type=search placeholder="Gösterge ara" aria-label="Gösterge ara"><div id=r16Groups></div><small>Haritada 36 ek gösterge bir sayfada çizilir; diğer seçilen göstergelere harita altındaki sayfa düğmeleriyle geçilir.</small>');
+ show('Astrolojik Göstergeler','<label><input type=checkbox id=layerMaster ' +(drawOptions.extras!==false?'checked':'')+'> Ek göstergeleri haritada göster</label><input id=layerSearch type=search placeholder="Gösterge ara" aria-label="Gösterge ara"><div id=r16Groups></div><small>Haritada 36 ek gösterge bir sayfada çizilir; diğer seçilen göstergelere harita altındaki sayfa düğmeleriyle geçilir.</small>');
  function row(v){return '<label class=r16Item><input type=checkbox data-extra="'+index.get(v.key)+'" '+(visible(v)?'checked':'')+'><span class=r17Glyph style="color:'+v.color+'">'+esc(v.tag)+'</span><span class=r17Name>'+esc(v.name)+'</span>'+(v.key.startsWith('minor:')?infoButton(keyIndex(v.key)):'')+'</label>'}
  function refresh(){ $('r16Groups').querySelectorAll('[data-extra]').forEach(el=>el.checked=visible(entries[+el.dataset.extra])); $('r16Groups').querySelectorAll('[data-count]').forEach(el=>{const g=sections[+el.dataset.count];el.textContent=g.entries.filter(visible).length+'/'+g.entries.length;}); }
  function populate(){const q=normalizeSearch($('layerSearch').value);html('r16Groups',q?entries.filter(v=>normalizeSearch(v.name+' '+v.title).includes(q)).map(row).join('')||'Eşleşme yok':sections.map((g,i)=>'<details><summary>'+esc(g.title)+' <small data-count="'+i+'"></small></summary><div class=r16Actions><button data-set="'+i+'" data-on="1">Tümünü seç</button><button data-set="'+i+'" data-on="0">Temizle</button></div>'+g.entries.map(row).join('')+'</details>').join(''));refresh();}
- function commit(){layerPage=0;drawOptions.extras=true;saveLayers(keys);applyView();refresh();}
+ function commit(){layerPage=0;drawOptions.extras=true;saveLayers(keys);applyView();$('layerMaster').checked=true;refresh();}
  $('r16Groups').onchange=e=>{const v=entries[e.target.dataset.extra];if(v){toggleKey(keys,v,e.target.checked);commit();}};
  $('r16Groups').onclick=e=>{const el=e.target.closest('[data-set]');if(el){for(const v of sections[+el.dataset.set].entries)toggleKey(keys,v,el.dataset.on==='1');commit();}};
+ $('layerMaster').onchange=e=>{drawOptions.extras=e.target.checked;applyView();};
  $('layerSearch').oninput=populate;populate();
 }
 
@@ -3342,7 +3417,7 @@ $("layerList").onclick = (e3) => {
 $("wheel").onkeydown = (e3) => {
   if (e3.key === "Enter" && e3.target.dataset.overlay != null) showLayerPoint(+e3.target.dataset.overlay);
 };
-$("extraBtn").onclick = () => toggleExtra($("extra17").hidden);
+$("extraBtn").onclick = layerMenu;
 $("layersBtn").onclick = layerMenu;
 $("layersReset").onclick = () => saveLayers(/* @__PURE__ */ new Set());
 try {
@@ -3794,6 +3869,7 @@ function bindFormulas() {
 document.addEventListener("click", (e3) => {
   const k = e3.target.closest("[data-mobile]")?.dataset.mobile;
   if (!k) return;
+  if (k === "menu") { menuState(!$("nav").classList.contains("phoneOpen")); e3.stopPropagation(); return; }
   if (k === "dial") showDial(cfg.dial || 0);
   else if (k === "tools") return finder(true);
   else if (k === "formula") launchTools(7);
@@ -3839,3 +3915,5 @@ $("menuToggle").innerHTML = '<span aria-hidden="true">☰</span> Menü';
 
 // Audit 16: initial calculation and direct route only after all bindings.
 if (sw && run(false)) { directDial(); shortcutView(); }
+
+ 

@@ -2,7 +2,7 @@
 function bodyLabel(m, signs2, v) {
   return (v.deg !== false ? Math.floor(m / 60) % 30 + "°" : "") + (v.sign !== false ? signs2[Math.floor(m / 1800)] + "︎" : "") + (v.min !== false ? String(m % 60).padStart(2, "0") + "′" : "");
 }
-var mod = (x) => (x % 360 + 360) % 360;
+var mod = (x) => { const r = x % 360; return r < 0 ? (r + 360) % 360 : r === 0 ? 0 : r; };
 function distribute(data2, r2) {
   const pts = data2.map((p2) => ({ ...p2, y: mod(p2.x) })).sort((a2, b) => a2.y - b.y);
   if (pts.length < 2) return pts;

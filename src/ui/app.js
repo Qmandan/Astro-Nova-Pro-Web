@@ -1,3 +1,287 @@
+const medLillyR=(()=>{
+/* MED51Q: provisional historical rule primitives, not a complete Lilly chart engine. */
+'use strict';
+const norm=x=>((x%360)+360)%360;
+const pairs=[[1,-1],[-1,-1],[1,1],[-1,1]];
+function longitude(x){if(!Number.isFinite(x))throw new TypeError('Missing longitude');return norm(x);}
+function signQuality(x){return pairs[Math.floor(longitude(x)/30)%4].slice();}
+function quarterQuality(x){return [[1,1],[1,-1],[-1,-1],[-1,1]][Math.floor(longitude(x)/90)].slice();}
+function moonPhase(sun,moon){return quarterQuality(longitude(moon)-longitude(sun));}
+function combine(a,b){return a.map((v,i)=>Math.sign(v+b[i]));}
+function score(rows){
+ const totals=[0,0,0,0];let missing=false,active=0;
+ for(const r of rows){const w=r.weight??1;if(!Number.isInteger(w)||w<0||w>1000)throw new RangeError('Invalid weight');if(!w)continue;
+ if(!Array.isArray(r.quality)||r.quality.length!==2||r.quality.some(x=>![-1,0,1].includes(x))){missing=true;continue;}
+ const [h,m]=r.quality;active+=w*(Math.abs(h)+Math.abs(m));totals[0]+=Math.max(h,0)*w;totals[1]+=Math.max(-h,0)*w;totals[2]+=Math.max(m,0)*w;totals[3]+=Math.max(-m,0)*w;
+ }
+ const [hot,cold,wet,dry]=totals;const heat=hot-cold,moisture=wet-dry;
+ return {hot,cold,wet,dry,heat,moisture,missing,result:missing||!active?'Yetersiz veri':[['Sevdavî','Soğuk','Balgamî'],['Kuru','Mutedil','Nemli'],['Safravî','Sıcak','Demevî']][Math.sign(heat)+1][Math.sign(moisture)+1]};
+}
+function orientation(sun,planet){const d=norm(longitude(sun)-longitude(planet));return d===0||d===180?null:d<180?'oriental':'occidental';}
+function orbLimit(a,b,profile='A'){const profiles={A:[17,12.5,7,8,7.5,12,10],B:[15,12,7,7,7,9,9]};const p=profiles[profile];if(!p||!Number.isInteger(a)||!Number.isInteger(b)||p[a]===undefined||p[b]===undefined)throw new RangeError('Invalid orb input');return (p[a]+p[b])/2;}
+function addLordContributors(rows,pos,primary,ids){
+ const out=rows.slice();const seen=new Set();
+ for(const i of ids){if(!Number.isInteger(i)||i<0||i>6||i===primary||seen.has(i))continue;seen.add(i);
+ const row=chartRows(pos,-1,i,'A').find(r=>r.id==='lord');
+ out.push({...row,id:`co-lord-${i}`,label:["Güneş","Ay","Merkür","Venüs","Mars","Jüpiter","Satürn"][i]+" / ek hâkim gezegen (manuel)",weight:0});}
+ return out;
+}
+function chartRows(pos,ruler, lord=-1, profile="A", houses=null, ascOrb=1){
+ if(!Number.isFinite(ascOrb)||ascOrb<0||ascOrb>15)throw new RangeError("Invalid ASC orb");
+ const q=i=>Number.isFinite(pos[i])?signQuality(pos[i]):null;
+ const pq=i=>{if(!q(i)||!q(0))return null;if(i===0)return quarterQuality(pos[0]);if(i===1)return moonPhase(pos[0],pos[1]);const o=orientation(pos[0],pos[i]);return o?({2:[[1,0],[0,-1]],3:[[1,1],[0,1]],4:[[1,-1],[0,-1]],5:[[1,1],[0,1]],6:[[-1,1],[0,-1]]}[i]||[])[o==="oriental"?0:1]||null:null;};
+ const combined=i=>q(i)&&pq(i)?combine(q(i),pq(i)):null;
+ const rows=[{id:"asc",label:"Yükselen",quality:q(29)},{id:"ruler",label:"ASC yöneticisi",quality:combined(ruler),weight:ruler===lord&&lord>=0?3:1},{id:"moon",label:"Ay ve fazı",quality:combined(1),weight:houses?.[1]===1?2:1},{id:"sun",label:"Güneş / mevsim",quality:pq(0)},{id:"lord",label:"Hâkim gezegen",quality:lord===ruler&&lord>=0?[0,0]:combined(lord),weight:lord===ruler&&lord>=0?0:1}];
+ if(houses!==null){
+ const labels=["Güneş","Ay","Merkür","Venüs","Mars","Jüpiter","Satürn"];
+ for(let i=0;i<7;i++){
+ if(!Number.isInteger(houses[i])||houses[i]<1||houses[i]>12){rows.push({id:`house-missing-${i}`,label:labels[i]+" / ev eksik",quality:null});continue;}
+ if(houses[i]===1&&i!==1)rows.push({id:`house1-${i}`,label:labels[i]+" / 1. ev",quality:combined(i)});
+ }
+ for(const [i,label,nature] of [[7,"Kuzey Ay Düğümü",[1,1]],[8,"Güney Ay Düğümü",[0,-1]]]){
+ if(!Number.isInteger(houses[i])||houses[i]<1||houses[i]>12)rows.push({id:`node-missing-${i}`,label:label+" / ev eksik",quality:null});
+ else if(houses[i]===1){const nodeLongitude=Number.isFinite(pos[10])?norm(pos[10]+(i===8?180:0)):null;rows.push({id:`house1-node-${i}`,label:label+" / 1. ev"+(i===8?" (Satürn–Mars ortak kuruluk; deneysel)":" (deneysel)"),longitude:nodeLongitude,signQuality:nodeLongitude===null?null:signQuality(nodeLongitude),quality:nature&&nodeLongitude!==null?combine(signQuality(nodeLongitude),nature):null});}
+ }
+ }
+ for(let i=0;i<7;i++)if(!q(i))rows.push({id:`planet-missing-${i}`,label:`Gezegen ${i} / konum eksik`,quality:null});
+ const distance=(a,b)=>Math.abs(norm(a-b+180)-180);
+ for(let i=0;i<7;i++){if(!q(i))continue;for(const target of [29,1]){if(i===target||!q(target))continue;const d=distance(pos[i],pos[target]);const angle=[0,60,90,120,180].find(a=>Math.abs(d-a)<=(target===29?ascOrb:orbLimit(i,1,profile)));if(angle===undefined)continue;rows.push({id:`aspect-${target}-${i}`,label:`${["Güneş","Ay","Merkür","Venüs","Mars","Jüpiter","Satürn"][i]} / ${target===29?"ASC":"Ay"} ${angle}°${[4,6].includes(i)&&[90,180].includes(angle)?" / olumsuz açı":""}`,quality:i===0?pq(0):combined(i),malefic:[4,6].includes(i)&&[90,180].includes(angle)});}}
+ // The worked example includes the Moon's sign ruler; the general list does not.
+ const moonRuler=Number.isFinite(pos[1])?[4,3,2,1,0,2,3,4,5,6,6,5][Math.floor(norm(pos[1])/30)]:-1;
+ rows.push({id:"moon-ruler-example",label:"Ay burcu yöneticisi (örnek harita; isteğe bağlı)",quality:combined(moonRuler),weight:0});
+ return rows;
+}
+// Explicit worked-example convention, not the general phase-based method.
+function workedExampleRows(pos,ruler,lord,profile="A",houses=null,ascOrb=3.1){
+ const rows=chartRows(pos,ruler,lord,profile,houses,ascOrb);
+ const saturn=Number.isFinite(pos[6])?combine(signQuality(pos[6]),[-1,-1]):null;
+ return rows.map(r=>r.id==="moon-ruler-example"?{...r,weight:1}:((r.id==="ruler"&&ruler===6)||r.id==="aspect-29-6")?{...r,quality:saturn}:r);
+}
+function balanceReview(r){
+ if(r.missing||r.result==='Yetersiz veri')return null;
+ const axis=(a,b)=>a+b?100*(a-b)/(a+b):null;
+ return {heat:axis(r.hot,r.cold),moisture:axis(r.wet,r.dry)};
+}
+function historicalClass(result){if(result.missing||result.result==='Yetersiz veri')return 'Yetersiz veri';if(!result.heat||!result.moisture)return 'Dört klasik sınıftan biri belirlenemedi';return result.result;}
+return {balanceReview,workedExampleRows,historicalClass,addLordContributors,chartRows,signQuality,quarterQuality,moonPhase,combine,score,orientation,orbLimit};
+
+})();
+const elementIdsF=[0,1,2,3,4,5,6,7,8,9,29,30,10];
+const elementWeightsF=[3,3,2,2,2,1,1,1,1,1,3,3,0];
+function elementTallyF(rows){const e=[0,0,0,0],m=[0,0,0];let missing=false;for(const [k,w] of rows){if(!Number.isFinite(w)||w<0){missing=true;continue;}if(!w)continue;if(!Number.isInteger(k)||k<0||k>11){missing=true;continue;}e[k%4]+=w;m[k%3]+=w;}return {e,m,missing,total:e.reduce((a,b)=>a+b,0)};}
+function elementPieG(title,labels,values,colors){
+ const total=values.reduce((a,b)=>a+b,0);let angle=-Math.PI/2;const point=a=>[80+70*Math.cos(a),80+70*Math.sin(a)].map(x=>x.toFixed(5)).join(' ');
+ const slices=total?values.map((v,i)=>{if(!v)return '';const start=angle;angle+=2*Math.PI*v/total;return v===total?'<circle cx="80" cy="80" r="70" fill="'+colors[i]+'"/>':'<path fill="'+colors[i]+'" d="M80 80 L'+point(start)+' A70 70 0 '+(v/total>0.5?1:0)+' 1 '+point(angle)+' Z"/>';}).join(''):'<circle cx="80" cy="80" r="70" fill="none" stroke="#888" stroke-width="2"/>';
+ return '<section style="flex:1 1 220px;min-width:0;padding:12px;border:1px solid #8885;border-radius:12px"><h3>'+title+'</h3><svg role="img" aria-label="'+title+'" viewBox="0 0 160 160" style="display:block;width:100%;max-width:220px;margin:auto">'+slices+'</svg>'+labels.map((n,i)=>'<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="width:12px;height:12px;background:'+colors[i]+';border-radius:3px"></span><span style="flex:1">'+n+'</span><b>'+values[i]+' · '+(total?(100*values[i]/total).toFixed(1)+'%':'—')+'</b></div>').join('')+(total?'':'<p>Geçerli puan yok.</p>')+'</section>';
+}
+let elementSessionH=null;
+function elementStateH(positions){
+ const auto=elementIdsF.map(i=>Number.isFinite(positions[i])?sign(positions[i]):-1);
+ const key=JSON.stringify(elementIdsF.map(i=>Number.isFinite(positions[i])?positions[i]:null));
+ if(elementSessionH?.key===key)return elementSessionH;
+ let weights=elementWeightsF.slice();try{const v=JSON.parse(localStorage.getItem('anElementF'));if(Array.isArray(v)&&v.length===weights.length&&v.every(x=>Number.isInteger(x)&&x>=0&&x<=1000))weights=v;}catch(_){}
+ return elementSessionH={key,auto,signs:auto.slice(),weights};
+}
+function elementResultH(state){return elementTallyF(state.signs.map((k,i)=>[k,state.weights[i]]));}
+function mountElementF(root,positions,showPies=false){
+ const els=['Ateş','Toprak','Hava','Su'], modes=['Öncü','Sabit','Değişken'];const state=elementStateH(positions),auto=state.auto,weights=state.weights;
+ root.innerHTML=note('Solar Fire 9 User Guide (2014), §10.5.3 Weightings: Güneş, Ay, ASC, MC = 3; Merkür, Venüs, Mars = 2; Jüpiter–Plüton = 1; diğerleri = 0. William Lilly, Christian Astrology (1647), Kitap I, Bölüm XVI: burç sınıfları. Bu puanlama tıbbi mizaç hesabı değildir.')+'<p><a href="https://alabe.com/ProgramDocs/SolarFire_v9.pdf#page=422" target="_blank" rel="noopener">Solar Fire kaynak kılavuzu</a></p><button type="button" data-reset>Solar Fire varsayılanı</button> <button type="button" data-auto>Harita konumlarına dön</button> <button type="button" data-save>Ağırlıkları kaydet</button><p data-status></p>'+elementIdsF.map((id,j)=>'<div style="padding:8px 0;border-bottom:1px solid #8885"><b>'+esc(names[id])+'</b><div style="display:flex;flex-wrap:wrap;gap:8px"><select data-sign="'+j+'"><option value="-1">Eksik</option>'+signNames.map((n,k)=>'<option value="'+k+'" '+(state.signs[j]===k?'selected':'')+'>'+n+'</option>').join('')+'</select><label>Puan <input style="width:75px" type="number" min="0" max="1000" step="1" data-weight="'+j+'" value="'+weights[j]+'"></label><span data-class="'+j+'"></span></div></div>').join('')+'<div data-result></div>'+note('Element / nitelik puanı = ilgili burçlardaki gösterge ağırlıklarının toplamı. Yüzde = puan / toplam × 100. Sıcak = Ateş + Hava; Soğuk = Toprak + Su; Nemli = Hava + Su; Kuru = Ateş + Toprak. Son dört eşitlik uygulamanın türetilmiş araştırma modelidir.');
+ const signs=[...root.querySelectorAll('[data-sign]')], ws=[...root.querySelectorAll('[data-weight]')];const read=()=>ws.map(x=>Number.isInteger(x.valueAsNumber)&&x.valueAsNumber>=0&&x.valueAsNumber<=1000?x.valueAsNumber:NaN);
+ const refresh=()=>{const w=read(),rows=signs.map((x,j)=>[Number(x.value),w[j]]);rows.forEach(([k],j)=>root.querySelector('[data-class="'+j+'"]').textContent=k<0?'Eksik':els[k%4]+' · '+modes[k%3]);state.signs=rows.map(x=>x[0]);state.weights=w.slice();const r=elementResultH(state);const out=root.querySelector('[data-result]');out.innerHTML=r.missing?note('Eksik konum veya geçersiz puan: sonuç hesaplanmadı. Eksik göstergenin puanını 0 yapabilir veya konumunu girebilirsiniz.'):table(['Element','Puan','Yüzde'],els.map((n,i)=>[n,r.e[i],r.total?(100*r.e[i]/r.total).toFixed(1)+'%':'—']))+table(['Nitelik','Puan','Yüzde'],modes.map((n,i)=>[n,r.m[i],r.total?(100*r.m[i]/r.total).toFixed(1)+'%':'—']))+(showPies?'<div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0">'+elementPieG('Element dağılımı',els,r.e,['#DF5949','#94734E','#D8AF42','#4688C9'])+elementPieG('Nitelik dağılımı',modes,r.m,['#9165C2','#438AC4','#3BA58C'])+'</div>':'')+para('Toplam: '+r.total+' · Sıcak '+(r.e[0]+r.e[2])+' · Soğuk '+(r.e[1]+r.e[3])+' · Nemli '+(r.e[2]+r.e[3])+' · Kuru '+(r.e[0]+r.e[1]));};
+ root.addEventListener('input',refresh);root.addEventListener('change',refresh);root.querySelector('[data-reset]').onclick=()=>{ws.forEach((x,j)=>x.value=elementWeightsF[j]);refresh();};root.querySelector('[data-auto]').onclick=()=>{signs.forEach((x,j)=>x.value=auto[j]);refresh();};root.querySelector('[data-save]').onclick=()=>{const v=read();try{if(v.some(x=>!Number.isFinite(x)))throw Error();localStorage.setItem('anElementF',JSON.stringify(v));root.querySelector('[data-status]').textContent='Kaydedildi.';}catch(_){root.querySelector('[data-status]').textContent='Kaydedilemedi.';}};refresh();
+}
+const medTransfer20=(()=>{
+'use strict';
+// Versioned calculation-to-interpretation boundary; no medical inference.
+const {score,balanceReview}=medLillyR;
+function transfer({method,rows,birthTime='unspecified',lord=null,lordMode='unselected',ascOrb=null,example=false}){
+ if(!['A','B','C'].includes(method)||!Array.isArray(rows))throw new TypeError('Invalid method or rows');
+ if(!['exact','approximate','unknown','unspecified'].includes(birthTime))throw new TypeError('Invalid birth time status');
+ if(lord!==null&&(!Number.isInteger(lord)||lord<0||lord>6))throw new RangeError('Invalid lord');
+ if(!['manual','numeric-candidate','unselected'].includes(lordMode)||((lord===null)!==(lordMode==='unselected')))throw new TypeError('Invalid lord mode');
+ if(ascOrb!==null&&(!Number.isFinite(ascOrb)||ascOrb<0||ascOrb>15))throw new RangeError('Invalid orb');
+ if(example&&method==='C')throw new TypeError('Example requires A/B');
+ const r=score(rows), warnings=[];
+ if(birthTime!=='exact')warnings.push('birth-time-'+birthTime);
+ if(r.missing)warnings.push('missing-contributions');
+ if(method!=='C')warnings.push('historical-generalization-unverified');
+ if(method!=='C'&&lord===null)warnings.push('lord-unselected');
+ if(lordMode==='numeric-candidate')warnings.push('lord-not-historical-verdict');
+ if(example)warnings.push('worked-example-convention');
+ const blocked=birthTime==='unknown'||r.result==='Yetersiz veri';
+ return {schema:'astro-nova.temperament/1',method,example,birthTime,lord,lordMode,ascOrb,status:blocked?'unavailable':warnings.length?'provisional':'calculated',scores:{hot:r.hot,cold:r.cold,wet:r.wet,dry:r.dry},balance:blocked?null:balanceReview(r),mathematicalClass:blocked?null:r.result,warnings,medicalInterpretation:null,contributions:rows.map(x=>({id:x.id,weight:x.weight??1,quality:Array.isArray(x.quality)?x.quality.slice():null}))};
+}
+return {transfer};
+
+})();
+function medTemperScore(v){
+ if(!Array.isArray(v)||v.length!==4||v.some(x=>!Number.isFinite(x)||x<0))return null;
+ const [a,t,h,s]=v,total=a+t+h+s,hot=a+h,cold=t+s,wet=h+s,dry=a+t;
+ const x=Math.sign(hot-cold),y=Math.sign(wet-dry);
+ const result=!total?'Yetersiz veri':[['Sevdavî','Soğuk','Balgamî'],['Kuru','Mutedil','Nemli'],['Safravî','Sıcak','Demevî']][x+1][y+1];
+ return {total,hot,cold,wet,dry,result};
+}
+const medInterpret52=(()=>{
+function interpret(data){
+ const {scores:s,balance:b,status,mathematicalClass}=data;
+ if(status==='unavailable'||!b||b.heat===null||b.moisture===null)return {available:false,text:'Her iki nitelik ekseninde yeterli veri olmadan yorum yapılamaz.'};
+ const axis=(a,c,x,y)=>a===c?x+' ve '+y+' puanları eşit.':(a>c?x:y)+' karşıt niteliğinden '+Math.abs(a-c)+' puan fazla.';
+ const heat=Math.abs(b.heat),moist=Math.abs(b.moisture);
+ const dominant=heat===moist?(heat===0?'Belirgin matematiksel fark yok.':'İki eksenin oransal farkı eşit.'):(heat>moist?(b.heat>0?'Sıcaklık':'Soğukluk'):(b.moisture>0?'Nemlilik':'Kuruluk'))+' en belirgin matematiksel eğilimdir.';
+ const library={Demevî:'Sıcak ve nemli nitelikler birlikte öne çıkıyor; geleneksel hava benzetmesi.',Safravî:'Sıcak ve kuru nitelikler birlikte öne çıkıyor; geleneksel ateş benzetmesi.',Balgamî:'Soğuk ve nemli nitelikler birlikte öne çıkıyor; geleneksel su benzetmesi.',Sevdavî:'Soğuk ve kuru nitelikler birlikte öne çıkıyor; geleneksel toprak benzetmesi.',Sıcak:'Yalnız ısı ekseninde sıcaklık üstün; nem ekseni eşit.',Soğuk:'Yalnız ısı ekseninde soğukluk üstün; nem ekseni eşit.',Nemli:'Yalnız nem ekseninde nemlilik üstün; ısı ekseni eşit.',Kuru:'Yalnız nem ekseninde kuruluk üstün; ısı ekseni eşit.',Mutedil:'Her iki eksende puanlar eşit; bu doğal sağlık dengesi anlamına gelmez.'};
+ const hd=b.heat>0?'sıcaklık':'soğukluk',md=b.moisture>0?'nemlilik':'kuruluk';
+ const profile=heat===moist?(heat===0?'İki eksen de eşit.':'İki eğilim aynı oransal farkla destekleniyor.'):(heat>moist?'Isı ekseni daha belirgin: '+hd+(moist?' birincil, '+md+' ikincil nitelik eğilimidir.':' öne çıkıyor; nem ekseni eşit.'):'Nem ekseni daha belirgin: '+md+(heat?' birincil, '+hd+' ikincil nitelik eğilimidir.':' öne çıkıyor; ısı ekseni eşit.'));
+ const counter='Karşıt puanlar: '+(b.heat>0?'soğuk '+s.cold:b.heat<0?'sıcak '+s.hot:'ısı ekseni eşit')+'; '+(b.moisture>0?'kuru '+s.dry:b.moisture<0?'nemli '+s.wet:'nem ekseni eşit')+'. Bunlar hesap içindeki karşıt katkılardır; ikinci bir hılt veya tıbbi denge kanıtı değildir.';
+ const fmt=x=>Math.abs(x).toFixed(2).replace('.',',');
+ return {available:true,description:library[mathematicalClass],profile,counter,title:mathematicalClass+' mizaç eğilimi',text:axis(s.hot,s.cold,'Sıcaklık','Soğukluk')+' '+axis(s.wet,s.dry,'Nemlilik','Kuruluk')+' '+dominant,heat:fmt(b.heat),moisture:fmt(b.moisture),heatDirection:b.heat===0?'Eşit':b.heat>0?'Sıcaklık':'Soğukluk',moistureDirection:b.moisture===0?'Eşit':b.moisture>0?'Nemlilik':'Kuruluk',provisional:status==='provisional',historical:'İbn Sînâ, El-Kânûn fi’t-Tıb, I, s. 58–64: doğal denge, niteliklerin sayısal eşitliği değildir. Bu puanlar doğal veya kazanılmış tıbbi mizacı belirlemez.'};
+}
+function interpretElements(e,data,scope='shared'){
+ if(!Array.isArray(e)||e.length!==4||e.some(v=>!Number.isFinite(v)||v<0)||!e.some(v=>v>0))return {available:false,text:'Element yorumu için yeterli veri yok.'};
+ const [f,t,a,w]=e,total=f+t+a+w,names=['Ateş','Toprak','Hava','Su'];
+ const max=Math.max(...e),leaders=names.filter((_,i)=>e[i]===max);
+ const hot=f+a,cold=t+w,wet=a+w,dry=f+t;
+ const axis=(x,y,l,r)=>x===y?l+' ve '+r+' eşit ('+x+' / '+y+').':(x>y?l:r)+' önde ('+x+' / '+y+').';
+ const pairs=[[0,1,'ortak kuruluk; ısıda karşıtlık'],[0,2,'ortak sıcaklık; nemde karşıtlık'],[1,3,'ortak soğukluk; nemde karşıtlık'],[2,3,'ortak nemlilik; ısıda karşıtlık'],[0,3,'iki eksende karşıtlık'],[1,2,'iki eksende karşıtlık']];
+ const relations=pairs.filter(([i,j])=>e[i]>0&&e[j]>0).sort((x,y)=>Math.min(e[y[0]],e[y[1]])-Math.min(e[x[0]],e[x[1]])).map(([i,j,k])=>names[i]+' ('+e[i]+') ve '+names[j]+' ('+e[j]+'): '+k+'.');
+ const compare=(x,y,label)=>Math.sign(x)===Math.sign(y)?label+': yönler aynı.':!x||!y?label+': bir hesapta eşitlik var.':label+': yönler karşıt.';
+ const comparison=data?.balance&&Number.isFinite(data.balance.heat)&&Number.isFinite(data.balance.moisture)?[compare(hot-cold,data.balance.heat,'Isı'),compare(wet-dry,data.balance.moisture,'Nem')].join(' '):'Mizaç karşılaştırması için yeterli veri yok.';
+ return {available:true,title:scope==='C'?'C yönteminin element yorumu':'Bağımsız Element ve Nitelik modülü yorumu',text:'En yüksek element: '+leaders.join(' / ')+' (%'+(100*max/total).toFixed(1).replace('.',',')+'). '+axis(hot,cold,'Sıcaklık','Soğukluk')+' '+axis(wet,dry,'Nemlilik','Kuruluk'),relations,comparison,limitation:scope==='C'?'Aynı C yöntemi puanları kullanılır; bağımsız doğrulama değildir.':'Farklı ağırlık ve göstergeler kullanılır; sonuçlar birleştirilmez. Element ilişkileri geleneksel nitelik eşlemesidir, tıbbi çıkarım değildir.'};
+}
+function interpretContributions(data,labels={}){
+ if(data.status==='unavailable'||!Array.isArray(data.contributions)||!data.balance)return {available:false,rows:[]};
+ const totals=[0,0,0,0], rows=[];
+ for(const r of data.contributions){
+  if(!r.weight)continue;
+  if(!Number.isInteger(r.weight)||r.weight<0||!Array.isArray(r.quality)||r.quality.length!==2||r.quality.some(v=>![-1,0,1].includes(v)))return {available:false,rows:[]};
+  const [h,m]=r.quality, points=[Math.max(h,0),Math.max(-h,0),Math.max(m,0),Math.max(-m,0)].map(v=>v*r.weight);
+  points.forEach((v,i)=>totals[i]+=v);
+  const role=(v,b)=>!v?'katkı yok':!b?'eşit eksene katkı':Math.sign(v)===Math.sign(b)?'destekleyici':'karşıt';
+  rows.push({id:r.id,label:labels[r.id]||r.id,points,heatRole:role(h,data.balance.heat),moistureRole:role(m,data.balance.moisture)});
+ }
+ if(totals.some((v,i)=>v!==data.scores[['hot','cold','wet','dry'][i]]))return {available:false,rows:[]};
+ return {available:true,rows,totals};
+}
+function interpretRoles(data,labels={}){
+ const c=interpretContributions(data,labels);if(!c.available)return {available:false,sections:[]};
+ const groups=[['asc','Yükselen ve yöneticisi'],['ascAspect','Yükselen açıları'],['moon','Ay'],['moonAspect','Ay açıları'],['sun','Güneş'],['lord','Hâkim gezegen'],['other','Diğer göstergeler']];
+ const group=id=>data.method==='C'?(/^C-(0|2)-/.test(id)?'asc':/^C-1-/.test(id)?'moon':/^C-3-/.test(id)?'sun':'other'):id==='asc'||id==='ruler'?'asc':id.startsWith('aspect-29-')?'ascAspect':id.startsWith('aspect-1-')?'moonAspect':id==='moon'||id==='moon-ruler-example'?'moon':id==='sun'?'sun':id==='lord'||id.startsWith('co-lord-')?'lord':'other';
+ const sections=groups.map(([key,title])=>{const rows=c.rows.filter(r=>group(r.id)===key);const p=[0,0,0,0];rows.forEach(r=>r.points.forEach((v,i)=>p[i]+=v));const axis=(x,y,b,a,z)=>x===y?'net '+a.toLowerCase()+' / '+z.toLowerCase()+' farkı yok':(x>y?a:z)+' yönünde '+Math.abs(x-y)+' net puan'+(!b?' (genel eksen eşit)':Math.sign(x-y)===Math.sign(b)?' (genel eğilimi destekler)':' (genel eğilime karşıt)');return {key,title,points:p,count:rows.length,text:axis(p[0],p[1],data.balance.heat,'Sıcaklık','Soğukluk')+'; '+axis(p[2],p[3],data.balance.moisture,'Nemlilik','Kuruluk')+'.'};}).filter(s=>s.count);
+ const planets=['Güneş','Ay','Merkür','Venüs','Mars','Jüpiter','Satürn'];
+ const lordText=data.method==='C'?'C yönteminde ayrı hâkim gezegen katkısı yoktur.':data.lord===null?'Hâkim gezegen seçilmemiştir.':planets[data.lord]+' — '+(data.lordMode==='manual'?'manuel seçim':'sayısal ön aday')+'. Hâkim gezegen, baskın nitelikle aynı kavram değildir. Ayrı satır yoksa katkı ASC yöneticisiyle birleşmiş veya devre dışı olabilir.';
+ return {available:true,sections,lordText,limitation:data.method==='C'?'C yönteminde burç nitelikleri kullanılır; Ay fazı ve mevsim ayrı hesaplanmaz.':'Gruplar mevcut hesap satırlarını açıklar; yeni puan eklenmez.'};
+}
+function interpretMixture(data){
+ if(!data||data.status==='unavailable'||!data.scores||!data.balance)return {available:false};
+ const {hot,cold,wet,dry}=data.scores;
+ if([hot,cold,wet,dry].some(v=>!Number.isSafeInteger(v)||v<0)||!hot&&!cold||!wet&&!dry)return {available:false};
+ const axes=[[hot,cold,'Sıcaklık','Soğukluk'],[wet,dry,'Nemlilik','Kuruluk']].map(([a,b,x,y])=>({difference:Math.abs(a-b),total:a+b,opposition:Math.min(a,b),text:a===b?x+' ve '+y+' eşit: '+a+' / '+b+'.':(a>b?x:y)+' önde: '+Math.max(a,b)+' / '+Math.min(a,b)+'; net fark '+Math.abs(a-b)+' puan. Karşıt katkı %'+(100*Math.min(a,b)/(a+b)).toFixed(2).replace('.',',')+'.'}));
+ const h=hot-cold,m=wet-dry;
+ const compare=BigInt(axes[0].difference)*BigInt(axes[1].total)-BigInt(axes[1].difference)*BigInt(axes[0].total);
+ const shared=h&&m?(compare>0?(h>0?'Sıcaklık':'Soğukluk'):compare<0?(m>0?'Nemlilik':'Kuruluk'):null):null;
+ const adjacent=shared?({'Sıcaklık':m>0?'Safravî':'Demevî','Soğukluk':m>0?'Sevdavî':'Balgamî','Nemlilik':h>0?'Balgamî':'Demevî','Kuruluk':h>0?'Sevdavî':'Safravî'}[shared]):null;
+ const text=!h&&!m?'İki eksen de sayısal olarak eşit.':!h||!m?'Bir eksen eşit; tek nitelik yönü belirgin.':compare===0n?'İki eksenin oransal farkı eşit; birincil eksen seçilemez.':shared+' daha belirgin; diğer eksen daha düşük oransal fark gösteriyor.';
+ return {available:true,axes,text,adjacent,adjacentText:adjacent?adjacent+' sınıfı '+shared.toLowerCase()+' niteliğini paylaşır; ancak bu, ikinci bir mizacın tespit edildiği anlamına gelmez.': 'İkincil bileşik mizaç atanmaz.',limitation:'Yakınlık için keyfî eşik kullanılmaz. Karşıt puanlar ortak gezegen veya hılt dağılımını kanıtlamaz. Sayısal eşitlik fizyolojik denge değildir.'};
+}
+function compareMethods(inputs){
+ const rows=['A','B','C'].map(method=>{const d=inputs.find(x=>x.method===method);const valid=d&&['calculated','provisional'].includes(d.status)&&d.balance&&Number.isFinite(d.balance.heat)&&Number.isFinite(d.balance.moisture)&&d.mathematicalClass;return {method,valid:!!valid,status:d?.status||'unavailable',classification:valid?d.mathematicalClass:'Yetersiz veri',heat:valid?d.balance.heat:null,moisture:valid?d.balance.moisture:null};});
+ const pairs=[];for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){const a=rows[i],b=rows[j];const axis=(x,y)=>Math.sign(x)===Math.sign(y)?'aynı yön':!x||!y?'bir eksen eşit':'karşıt yön';pairs.push({pair:a.method+' / '+b.method,text:!a.valid||!b.valid?'Karşılaştırılamaz.':(a.classification===b.classification?'Sınıf aynı.':'Sınıf farklı.')+' Isı: '+axis(a.heat,b.heat)+'; nem: '+axis(a.moisture,b.moisture)+'.'});}
+ const complete=rows.every(r=>r.valid), count=new Set(rows.map(r=>r.classification)).size;
+ return {rows,pairs,text:!complete?'Üç yöntem için yeterli veri yok.':count===1?'Üç yöntemde sınıf uyumu var.':count===2?'İki yöntemde sınıf uyumu var.':'Üç yöntem farklı sınıflar gösteriyor.',limitation:'A ve B aynı Lilly temelli motorun farklı orb profilleridir; C burç niteliklerine dayanır. Kayıtlı yöntem ağırlıkları kullanılır. Puanlar birleştirilmez; uyum bağımsız veya tıbbi doğrulama değildir.'};
+}
+function interpretCanon(data){
+ const descriptions={Mutedil:'İki eksende sayısal eşitlik vardır. Tarihsel itidal, kişinin veya organın doğasına uygun dağılımdır; eşit puanla belirlenemez.',Sıcak:'Isı ekseninde sıcaklık üstün; tarihsel benzerlik tek nitelikli sıcak sapmadır.',Soğuk:'Isı ekseninde soğukluk üstün; tarihsel benzerlik tek nitelikli soğuk sapmadır.',Kuru:'Nem ekseninde kuruluk üstün; tarihsel benzerlik tek nitelikli kuru sapmadır.',Nemli:'Nem ekseninde nemlilik üstün; tarihsel benzerlik tek nitelikli nemli sapmadır.',Safravî:'Sıcak ve kuru yönler birlikte öne çıkar.',Sevdavî:'Soğuk ve kuru yönler birlikte öne çıkar.',Demevî:'Sıcak ve nemli yönler birlikte öne çıkar.',Balgamî:'Soğuk ve nemli yönler birlikte öne çıkar.'};
+ const b=data?.balance;
+ if(!['calculated','provisional'].includes(data?.status)||!Number.isFinite(b?.heat)||!Number.isFinite(b?.moisture)||!Object.hasOwn(descriptions,data.mathematicalClass))return {available:false,text:'Tarihsel sınıf benzetmesi için yeterli astrolojik veri yok.'};
+ const kind=!b.heat&&!b.moisture?'Sayısal eşitlik':!b.heat||!b.moisture?'Tek nitelik yönü':'İki nitelik yönü';
+ return {available:true,kind,text:descriptions[data.mathematicalClass],context:'İbn Sînâ basit sapmaları bir, bileşik sapmaları iki karşıt nitelik ekseninde doğal dengeye göre tanımlar. Doğal denge bireye ve organa göre değişir.',limit:'Astrolojik puanlar doğal veya kazanılmış mizacı, hastalığı ya da tedavi ihtiyacını belirlemez. Bu bölüm tarihsel benzetmedir.',source:'El-Kânûn fi’t-Tıb, Cilt I, İngilizce nüsha, basılı s. 58 §30–31; s. 63 §38–39.'};
+}
+function canonObservations(){
+ const rows=[
+ ['Dokunma','Sıcaklık, sertlik, yumuşaklık ve tırnakların durumu.','§465–466','Kaynak, dış ortam ve başka etkenlerin ayırt edilmesini ister; tek özellik yeterli değildir.'],
+ ['Kas, et ve yağ','Kas gelişimi ve yağ dokusunun tarihsel değerlendirilmesi.','§467–469','Vücut kompozisyonu tek başına mizaç veya sağlık göstergesi değildir.'],
+ ['Saç','Büyüme hızı, miktar, doku, biçim ve renk.','§470–473','Kaynakta sıcaklık ve kurulukla ilişkiler tartışılır; saçtan sağlık sonucu çıkarılmaz.'],
+ ['Ten rengi','Tarihsel renk gözlemleri.','IV. grup','Ten rengi üzerinden kişilik veya sağlık sınıflandırması yapılmaz.'],
+ ['Vücut yapısı','Beden biçimi ve oranları.','V. grup','Beden biçimi tıbbi mizaç ölçümü değildir.'],
+ ['Etkilenme hızı','Dış etkilere verilen tepkiler.','VI. grup','Tepkiler çevre ve koşullardan etkilenebilir.'],
+ ['Uyku ve uyanıklık','Uyku ile uyanıklık arasındaki ilişki.','§487','Tarihsel metin uyku baskınlığını soğuk-nemli, uyanıklığı sıcak-kuru ile ilişkilendirir; bu klinik tanı değildir.'],
+ ['Bedensel işlevler','İşlevlerin hızı ve düzeni.','§488–490','Kaynak, sıcaklığın her zaman hızlanma anlamına gelmediğini ve yerel nedenleri de tartışır.'],
+ ['Boşaltım','Atıkların ve salgıların tarihsel gözlemi.','§491','Metin ısı ekseniyle ilişkiler kurar; modern laboratuvar değerlendirmesinin yerine geçmez.'],
+ ['Ruhsal işlevler','Duygular, zihinsel faaliyetler ve hareketler.','§492','Tarihsel ilişkilendirmeler kişilik veya ruh sağlığı testi değildir.']];
+ return {title:'On tarihsel mizaç gözlem ölçütü',rows:rows.map(([title,text,locator,limit],i)=>({id:i+1,title,text,locator,limit})),source:'El-Kânûn fi’t-Tıb, Cilt I, İngilizce nüsha, basılı s. 264–273, §465–492, I–X. gruplar.',limit:'Eğitim amaçlı tarihsel kütüphane. Puanlama, tanı, tedavi önerisi veya astrolojik sonuçla birleştirme yapılmaz.'};
+}
+function interpretAcquired(data){
+ const valid=['calculated','provisional'].includes(data?.status)&&typeof data.mathematicalClass==='string';
+ return {title:'Doğuştan ve kazanılmış mizaç',astro:valid?'Astrolojik sınıf: '+data.mathematicalClass+'. Bu, doğuştan gelen tıbbi mizacın ölçümü değildir.':'Astrolojik sonuç mevcut değil; tarihsel bilgi yine okunabilir.',innate:'İbn Sînâ, önceki gözlem ölçütlerinin çoğunu doğuştan gelen mizaca bağlar (s. 273).',acquired:'Sonradan kazanılan itidal dışı durumları ayrı inceler (s. 274, §493).',observations:['Bedensel işlevlerde değişimler','Kişinin hissettiği belirtiler','Fiziksel görünümde sonradan oluşan değişimler','Besin ve ilaçlarla ilişki (tarihsel yaklaşım)','Hava ve mevsimle ilişki'],conclusion:'Doğum haritası, kişinin geçmiş ve güncel fizyolojik durumunu karşılaştırmaz. Kazanılmış mizaç değişimi hesaplanamaz; gözlem başlıkları tanı testi değildir.',source:'El-Kânûn fi’t-Tıb, Cilt I, İngilizce nüsha, basılı s. 273–274, §492–493.'};
+}
+function compareTemperamentShift(from,to){
+ const classes={Mutedil:[0,0],Sıcak:[1,0],Soğuk:[-1,0],Nemli:[0,1],Kuru:[0,-1],Safravî:[1,-1],Sevdavî:[-1,-1],Demevî:[1,1],Balgamî:[-1,1]};
+ if(!Object.hasOwn(classes,from)||!Object.hasOwn(classes,to))return {available:false,text:'Geçersiz sınıf.'};
+ const a=classes[from],b=classes[to],d=b.map((v,i)=>v-a[i]);
+ const axis=(i,positive,negative)=>d[i]===0?'Sınıf yönü korunuyor.':(d[i]>0?positive:negative)+' yönüne geçiş. '+(a[i]===0?'Eşitlikten ayrılma.':b[i]===0?'Sayısal eşitliğe dönüş.':'Karşıt yöne geçiş.');
+ const count=d.filter(Boolean).length;
+ return {available:true,from,to,count,heat:axis(0,'Sıcaklık','Soğukluk'),moisture:axis(1,'Nemlilik','Kuruluk'),text:['Sınıf yönleri aynı; puanların değişmediği söylenemez.','Tek eksende sınıf yönü değişiyor.','İki eksende sınıf yönü değişiyor.'][count],limit:'Bu, seçilen matematiksel sınıfların karşılaştırmasıdır. Değişimin büyüklüğü, nedeni, zamanı veya fizyolojik mizaç kayması belirlenemez.'};
+}
+function compareTemperamentScores(from,to){
+ const keys=['hot','cold','wet','dry'];
+ const valid=s=>s&&keys.every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)&&s.hot+s.cold>0&&s.wet+s.dry>0&&Number.isSafeInteger(s.hot+s.cold)&&Number.isSafeInteger(s.wet+s.dry);
+ if(!valid(from)||!valid(to))return {available:false,text:'Her iki durumda da dört geçerli, negatif olmayan tam sayı puanı ve her eksende en az bir puan gerekli.'};
+ const axis=(p,q,positive,negative)=>{
+ const x=(from[p]-from[q])/(from[p]+from[q])*100,y=(to[p]-to[q])/(to[p]+to[q])*100;
+ const cross=BigInt(to[p]-to[q])*BigInt(from[p]+from[q])-BigInt(from[p]-from[q])*BigInt(to[p]+to[q]);
+ const direction=cross===0n?0:cross>0n?1:-1,delta=direction===0?0:y-x;
+ const state=Math.sign(x)!==Math.sign(y)?(y===0?'Sayısal eşitliğe dönüş.':x===0?'Sayısal eşitlikten ayrılma.':'Karşıt sınıf yönüne geçiş.'):direction===0?'Oransal fark aynı.':Math.abs(y)>Math.abs(x)?'Mevcut yön güçleniyor.':'Mevcut yön zayıflıyor.';
+ return {before:x,after:y,delta,direction,text:(direction===0?'Oransal değişim yok.':(direction>0?positive:negative)+' yönünde değişim. '+state)};
+ };
+ const heat=axis('hot','cold','Sıcaklık','Soğukluk'),moisture=axis('wet','dry','Nemlilik','Kuruluk');
+ const cls=(h,m)=>[['Sevdavî','Soğuk','Balgamî'],['Kuru','Mutedil','Nemli'],['Safravî','Sıcak','Demevî']][Math.sign(h)+1][Math.sign(m)+1];
+ const beforeClass=cls(heat.before,moisture.before),afterClass=cls(heat.after,moisture.after);
+ return {available:true,heat,moisture,beforeClass,afterClass,text:beforeClass===afterClass?'Sınıf aynı; eksen farkları ayrıca değerlendirilir.':'Matematiksel sınıf değişti.',limit:'Yalnız aynı yöntem ve ağırlıklarla üretilen puanları karşılaştırın. Yüzde puan farkı klinik şiddet, hastalık veya fizyolojik değişim ölçüsü değildir.'};
+}
+function canonShiftRelations(){
+ const source='El-Kânûn fi’t-Tıb, Cilt I, İngilizce nüsha, basılı s. 63–64, §38–43.';
+ return {title:'Mizaç değişimlerinin tarihsel ilişkileri',source,rows:[
+ {from:'Sıcak',to:'Safravî',text:'Aşırı sıcaklığın kuruluğu artırdığı anlatılır.',locator:'§39, s. 63'},
+ {from:'Soğuk',to:'Balgamî',text:'Aşırı soğukluğun dış kaynaklı nem birikimiyle nemliliğe yol açtığı anlatılır.',locator:'§39, s. 63'},
+ {from:'Nemli',to:'Balgamî',text:'Aşırı nemlilikte soğukluğun kuruluğa göre daha çabuk ortaya çıktığı belirtilir.',locator:'§39, s. 63'},
+ {from:'Kuru',to:'Sevdavî',text:'Kuruluk çok büyük değilse tek nitelikli durum uzun süre kalabilir; metin sonunda soğukluk gelişebileceğini belirtir.',locator:'§39, s. 63–64'}],
+ compound:'§40: Dört bileşik sapma iki ayrı eksende tanımlanır; aynı eksenin iki karşıt yönü eşzamanlı sapma olarak kabul edilmez.',
+ causes:'§41–43: Tarihsel kuram, maddeden bağımsız nitelik değişimleri ile bedensel sıvılara bağlanan değişimleri ayırır; sekiz tür böylece on altı alt türe ayrılır. Maddeyle ilişkili biçimlerde dışarıdan giriş ve dokuda tutulma tartışılır.',
+ limit:'Bu tarihsel açıklamalar modern fizyolojik mekanizma, tanı, tedavi veya kişisel tahmin değildir. Astrolojik puanlardan neden, süre, hılt miktarı veya gelecekteki mizaç çıkarılmaz.'};
+}
+function canonOrgans(){
+ const rows=[['Kalp','Sıcak','Görece kuru','s. 60, 66 §47'],['Beyin','Görece soğuk','Görece nemli','s. 60'],['Karaciğer','Sıcak','Nemli','s. 60, 66 §47'],['Kemik','Soğuk','Kuru','s. 60, 66 §48'],['Kan','Sıcak','Belirtilmedi','s. 66 §47'],['Et dokusu','Sıcak','Belirtilmedi','s. 66 §47'],['Kas','Etten daha serin','Belirtilmedi','s. 66 §47'],['Dalak','Kastan daha serin','Belirtilmedi','s. 66 §47'],['Böbrek','Dalaktan daha serin','Belirtilmedi','s. 66 §47'],['Atardamar duvarı','Sıcaklık sıralamasında','Belirtilmedi','s. 66 §47'],['Toplardamar duvarı','Sıcaklık sıralamasında','Belirtilmedi','s. 66 §47'],['Sinir','Soğukluk sıralamasında','Belirtilmedi','s. 66 §48'],['Akciğer','Doğrulama bekliyor','Doğrulama bekliyor','Bu pasajlarda belirtilmedi'],['Mide','Doğrulama bekliyor','Doğrulama bekliyor','Bu pasajlarda belirtilmedi']];
+ return {rows,source:'İbn Sînâ, El-Kânûn fi’t-Tıb, Cilt I, İngilizce nüsha, basılı s. 60 ve 66.',limit:'Nitelikler tarihsel ve görelidir; organ sıcaklığı ölçümü, hastalık tanısı veya astrolojik organ riski değildir. Belirtilmedi ifadesi denge anlamına gelmez.'};
+}
+function canonOrganRanks(){
+ const groups=[
+ {quality:'Sıcaklık',source:'s. 66 §47',status:'verified',items:['Pneuma ve kalp','Kan','Karaciğer','Et dokusu','Kaslar','Dalak','Böbrekler','Atardamar duvarı','Toplardamar duvarı','Avuç ve taban derisi']},
+ {quality:'Soğukluk',source:'s. 66 §48',status:'verified',items:['Balgam','Saç','Kemik','Kıkırdak','Bağlar','Tendonlar','Zarlar','Sinirler','Omurilik','Beyin','Yağ dokusu','Yağlı sıvı','Deri']},
+ {quality:'Nemlilik',source:'s. 67 §49 (Galen)',status:'verified',items:['Balgam','Kan','Yağlı sıvı','Yağ dokusu','Beyin','Omurilik','Meme ve testisler','Akciğer','Karaciğer','Dalak','Böbrekler','Kaslar','Deri']},
+ {quality:'Kuruluk',source:'s. 67–68 §50',status:'verified',items:['Saç','Kemik','Kıkırdak','Bağlar','Tendonlar','Seröz zarlar','Atardamarlar','Toplardamarlar','Motor sinirler','Kalp','Duyu sinirleri','Deri']}];
+ return {groups,context:'İbn Sînâ §49: Karaciğer zatî olarak akciğerden daha nemlidir; Galen sıralamasındaki akciğer nemi sonradan kazanılan nemle açıklanır. §50 motor ve duyu sinirlerini ayrı değerlendirir.',limit:'Sıra numarası mizaç derecesi veya klinik ölçüm değildir. Eksik kayıt mutedil değildir.'};
+}
+function searchOrganRanks(query=''){
+ const q=String(query).trim().toLocaleLowerCase('tr');
+ return canonOrganRanks().groups.map(g=>({...g,rows:g.items.map((name,i)=>({name,rank:i+1})).filter(r=>r.name.toLocaleLowerCase('tr').includes(q))}));
+}
+function compareOrganClass(cls,organ){
+ const classes={Mutedil:[0,0],Sıcak:[1,0],Soğuk:[-1,0],Nemli:[0,1],Kuru:[0,-1],Safravî:[1,-1],Sevdavî:[-1,-1],Demevî:[1,1],Balgamî:[-1,1]};
+ const organs={Kalp:[1,-1],Beyin:[-1,1],Karaciğer:[1,1],Kemik:[-1,-1],Kan:[1,null],'Et dokusu':[1,null],Akciğer:[null,null],Mide:[null,null]};
+ if(!Object.hasOwn(classes,cls)||!Object.hasOwn(organs,organ))return {available:false,rows:[]};
+ const rows=classes[cls].map((v,i)=>{const o=organs[organ][i],names=i?['Kuru','Nemli']:['Soğuk','Sıcak'];return {axis:i?'Nem':'Isı',general:v===0?'Sayısal eşitlik':names[v>0?1:0],organ:o===null?'Doğrulanmadı':names[o>0?1:0],relation:o===null?'Karşılaştırılamaz':v===0?'Genel eksen eşit':v===o?'Ortak yön':'Karşıt yön'};});
+ return {available:true,rows,source:'El-Kânûn fi’t-Tıb I, s. 60, 66 §47–48; s. 67 §49.',limit:'Göreli tarihsel organ niteliği ile astrolojik sınıf karşılaştırılır. Ortak veya karşıt yön organ sağlığı, risk, denge veya tedavi ihtiyacı göstermez.'};
+}
+function compareOrganTransfer(data,organ){
+ if(!data||!['A','B','C'].includes(data.method)||!['calculated','provisional'].includes(data.status)||!Number.isFinite(data.balance?.heat)||!Number.isFinite(data.balance?.moisture)||!data.scores||['hot','cold','wet','dry'].some(k=>!Number.isFinite(data.scores[k])||data.scores[k]<0)||data.warnings?.includes('missing-contributions'))return {available:false,text:'Geçerli ve eksiksiz mizaç hesabı gerekli.'};
+ const r=compareOrganClass(data.mathematicalClass,organ);if(!r.available)return {available:false,text:'Organ veya sınıf geçersiz.'};
+ const i=interpret(data);
+ const ranks=canonOrganRanks().groups.flatMap(g=>g.items.map((name,j)=>({name,rank:j+1,quality:g.quality,source:g.source}))).filter(x=>x.name===organ||(organ==='Kalp'&&x.name==='Pneuma ve kalp'));
+ const common=r.rows.filter(x=>x.relation==='Ortak yön').map(x=>x.general),opposite=r.rows.filter(x=>x.relation==='Karşıt yön').map(x=>x.general);
+ const explanation=(common.length?'Ortak yön: '+common.join(', ')+'. ':'')+(opposite.length?'Karşıt genel yön: '+opposite.join(', ')+'. ':'')+(r.rows.some(x=>x.relation==='Karşılaştırılamaz')?'Eksik doğal nitelik nedeniyle yorum sınırlıdır. ':'')+'Ortak yön aşırılık, karşıt yön eksiklik anlamına gelmez.';
+ const context=organ==='Akciğer'||organ==='Karaciğer'?canonOrganRanks().context:'Organın doğal niteliği genel astrolojik puanlarla değiştirilmez.';
+ return {...r,method:data.method,classification:data.mathematicalClass,profile:i.profile,provisional:i.provisional,ranks,explanation,context};
+}
+return {searchOrganRanks,compareOrganTransfer,compareOrganClass,canonOrganRanks,canonOrgans,canonShiftRelations,compareTemperamentScores,compareTemperamentShift,canonObservations,interpretAcquired,interpretCanon,compareMethods,interpret,interpretElements,interpretContributions,interpretRoles,interpretMixture};})();
 // app.js
 init_stars();
 var builtNames = [
@@ -174,6 +458,7 @@ var $ = (id) => document.getElementById(id);
 var html = (id, t2) => $(id).innerHTML = t2;
 var esc = (x) => String(x).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 var icons = {
+  menu: "M4 6h16M4 12h16M4 18h16",
   settings: "M3 6h5m4 0h9M3 18h11m4 0h3M8 3v6m8 6v6M3 12h9m4 0h5m-7-3v6",
   save: "M4 3h13l4 4v14H3V3h1M8 3v6h8V3M8 21v-7h8v7",
   ref: "M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6",
@@ -303,6 +588,27 @@ var cities = {
 };
 var f = $("f");
 var fields = f.elements;
+// Keep the original form controls and their form ownership; move only the UI.
+var transitControls = document.createElement("div");
+transitControls.id = "transitDateControls";
+transitControls.hidden = true;
+transitControls.style.padding = "8px 12px";
+transitControls.setAttribute("aria-label", "Transit tarih ve saat ayarları");
+$("modes").parentElement.after(transitControls);
+for (const key of ["transit", "tt", "tz"]) {
+  const input = fields[key];
+  const originalPair = input.closest(".pair");
+  input.setAttribute("form", "f");
+  transitControls.append(input.closest("label"));
+  if (originalPair && !originalPair.children.length) originalPair.remove();
+}
+const transitApply = document.createElement("button");
+transitApply.type = "button";
+transitApply.textContent = "Transit hesapla";
+transitApply.onclick = () => run();
+transitControls.append(transitApply);
+transitControls.addEventListener("input", () => f.oninput());
+
 html(
   "cities",
   Object.keys(cities).map((x) => "<option>" + x + "</option>").join("")
@@ -515,7 +821,9 @@ function refreshChartIdentity(){
  if(label)label.textContent=identity+chartTimeNotice(p.birthTimeStatus)+(mode===0?"":" | Transit: "+p.transit+" · "+p.tt+" · UTC"+p.tz)+(stacked()?" | Halka sırası: "+orders[mode].map((k,i)=>(i+1)+". "+(k<5?chartNames[k]+" · "+caseName:chartIdentity(ringProfiles[k-5]?.name,ringProfiles[k-5]||p))).join(" / "):"");
 }
 function render() {
+  transitControls.hidden = ![1, 2, 4].includes(mode);
   if (!charts) return;
+  
   const current = active(), frame = L(current);
   html("signature", [[0, "Güneş"], [1, "Ay"], [29, "Yükselen"], [30, "Tepe noktası"]].map(([i2, n2]) => "<div><small>" + n2 + "</small><b>" + pos(frame[i2]) + "</b></div>").join("") + "<div><small>" + (layer() ? "Transit" : "Natal") + " · UTC</small><b>" + stampUTC(dates[layer()]) + "</b></div>");
   refreshChartIdentity();
@@ -832,6 +1140,7 @@ function restore(x, old) {
   if (x.studio) {
     ;
     ({ page, orb, cfg, weights, sz } = structuredClone(x.studio));
+    
     openStudio(true);
     if (x.studio.formulas !== JSON.stringify(custom))
       msg("Formüller değişti. Güncel formüller kullanıldı.");
@@ -985,6 +1294,7 @@ buttons(
 );
 try {
   const engine = await A.init();
+console.log(engine.swe_version());
   for (const [id, flag] of [
     [0, 2],
     [1, 2],
@@ -1262,25 +1572,148 @@ function referenceSource(id){return sourceRegistry.find(v=>v.id===id)??null;}
 /* REFERENCE_REGISTRY_END */
 
 var studyGroups = [
-  ["Doğum haritası", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16]],
-  ["Transit ve öngörü", [61, 19, 20, 18, 21, 23, 54, 55, 56, 47]],
-  ["Uranyen astroloji", [17]],
-  ["Horary · Soru astrolojisi", [42]],
-  ["Rektifikasyon", [63, 69]],
-  ["Vedik astroloji · Jyotish", [28, 29, 30, 31, 32, 33, 34, 35, 36]],
-  ["Klasik astroloji", [13, 14, 15, 43, 58, 60, 42]],
-  ["İlerletimler ve direksiyonlar", [24, 25, 22, 64, 65, 71]],
-  ["İlişki astrolojisi", [26, 50, 51]],
-  ["Drakonik ve harmonik haritalar", [27, 52]],
-  ["Asteroitler ve sabit yıldızlar", [40, 41]],
-  ["Açılar ve karşılaştırma", [37, 38, 59, 60, 66]],
-  ["Efemeris ve takvim", [39, 48, 57, 62, 67]],
-  ["Seçim astrolojisi", [49]],
-  ["Coğrafi astroloji", [44, 53, 72]],
-  ["Raporlar ve arşiv", [45, 68]],
-  ["Araçlar ve testler", [46, 70, 73, 74]]
+  [
+    "Doğum haritası",
+    [
+      3,
+      4,
+      5,
+      6,
+      8,
+      9,
+      11,
+      12,
+      16
+    ]
+  ],
+  [
+    "Öngörü teknikleri",
+    [
+      19,
+      20,
+      61,
+      24,
+      25,
+      64,
+      22,
+      71,
+      65,
+      21,
+      23,
+      54,
+      55,
+      18,
+      56,
+      43,
+      47
+    ]
+  ],
+  [
+    "Uranyen astroloji",
+    [
+      17
+    ]
+  ],
+  [
+    "Klasik astroloji",
+    [
+      13,
+      14,
+      15,
+      42,
+      49,
+      58
+    ]
+  ],
+  [
+    "Vedik astroloji",
+    [
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36
+    ]
+  ],
+  [
+    "İlişki astrolojisi",
+    [
+      26,
+      50,
+      51
+    ]
+  ],
+  [
+    "Asteroidler ve sabit yıldızlar",
+    [
+      40,
+      1,
+      2,
+      41
+    ]
+  ],
+  [
+    "Açılar ve özel haritalar",
+    [
+      10,
+      37,
+      38,
+      59,
+      60,
+      66,
+      27,
+      52
+    ]
+  ],
+  [
+    "Rektifikasyon",
+    [
+      63,
+      69
+    ]
+  ],
+  [
+    "Coğrafi astroloji",
+    [
+      44,
+      53,
+      72
+    ]
+  ],
+  [
+    "Efemeris ve takvim",
+    [
+      39,
+      48,
+      57,
+      62,
+      67
+    ]
+  ],
+  [
+    "Araçlar ve raporlar",
+    [
+      7,
+      45,
+      68,
+      46,
+      70,
+      73,
+      74
+    ]
+  ],
+  [
+    "Medikal astroloji",
+    [
+      75
+    ]
+  ]
 ];
-var titles = "Kraliyet yıldızları|Behennyan yıldızları|Antisya|Deklinasyon dışı|Ay fazı|Arap noktaları|Formül atölyesi|Ev karşılaştırması|Zodyak karşılaştırması|Paralel açılar|Element ve nitelik|Mizaç|Almuten Figuris|Nokta Almuten’i|Karşılıklı ağırlama|Sentez ve gölge|Uranyen kadranlar|Tutulmalar|Transit gökyüzü|Transit ve natal|Güneş dönüşü|Solar Arc|Ay dönüşü|Progres (İkincil İlerletim)|Minör ilerletim|Sinastri|Drakonik harita|D1–D12 Varga|Nakşatra ve Pada|Vimshottari Dasha|Vedik yogalar|Graha ve Rashi Drishti|Ashtakavarga|Shadbala|Atmakaraka|Rahu ve Ketu|Çoklu karşılaştırma|Açı tarayıcı|Günlük efemeris|Küçük gök cisimleri|Yıldız kataloğu|Soru astrolojisi|Zaman lordları|Astrokartografi|Rapor ve arşiv|Araç merkezi ve kapsam|Dinamik olay raporu|Grafik efemeris|Seçim astrolojisi|Kompozit|Davison|Harmonik ve yaş harmoniği|Relokasyon|Gezegen ve asteroit dönüşü|Ay fazı dönüşü|Doğum öncesi faz|Doğuş ve batış|Gezegen saatleri|Açı matrisi|Açı kalıpları ve harita şekilleri|Transit animasyonu|Ay takvimi ve boşlukta saatler|Doğum saati taraması|Tersiyer ilerletim|Sembolik direksiyon|Dört harita|Gökyüzü açı takvimi|Arşiv araması|Olaylarla rektifikasyon|JPL ve Swiss kontrolü|Primer direksiyonlar|Paran kesişimleri|Motor testleri ve kapsam|Nihai kaynaklar".split(
+var titles = "Kraliyet yıldızları|Behennyan yıldızları|Antisya|Deklinasyon dışı|Ay fazı|Arap noktaları|Formül atölyesi|Ev karşılaştırması|Zodyak karşılaştırması|Paralel açılar|Element ve nitelik|Mizaç|Almuten Figuris|Nokta Almuten’i|Karşılıklı ağırlama|Sentez ve gölge|Uranyen kadranlar|Tutulmalar|Transit gökyüzü|Transit ve natal|Güneş dönüşü|Solar Arc|Ay dönüşü|Progres (İkincil İlerletim)|Minör ilerletim|Sinastri|Drakonik harita|D1–D12 Varga|Nakşatra ve Pada|Vimshottari Dasha|Vedik yogalar|Graha ve Rashi Drishti|Ashtakavarga|Shadbala|Atmakaraka|Rahu ve Ketu|Çoklu karşılaştırma|Açı tarayıcı|Günlük efemeris|Küçük gök cisimleri|Yıldız kataloğu|Soru astrolojisi|Zaman lordları|Astrokartografi|Rapor ve arşiv|Araç merkezi ve kapsam|Dinamik olay raporu|Grafik efemeris|Seçim astrolojisi|Kompozit|Davison|Harmonik ve yaş harmoniği|Relokasyon|Gezegen ve asteroit dönüşü|Ay fazı dönüşü|Doğum öncesi faz|Doğuş ve batış|Gezegen saatleri|Açı matrisi|Açı kalıpları ve harita şekilleri|Transit animasyonu|Ay takvimi ve boşlukta saatler|Doğum saati taraması|Tersiyer ilerletim|Sembolik direksiyon|Dört harita|Gökyüzü açı takvimi|Arşiv araması|Olaylarla rektifikasyon|JPL ve Swiss kontrolü|Primer direksiyonlar|Paran kesişimleri|Motor testleri ve kapsam|Nihai kaynaklar|Medikal astroloji · kaynak ve kapsam".split(
   "|"
 );
 var partial = [
@@ -1339,6 +1772,9 @@ var page = 1;
 var orb = 1;
 var custom = [];
 var cfg = {};
+// MASTER-FINAL: existing application defaults, not certified source profiles.
+var anSessionMedGeometry = {aspect:1.5,midpoint:1.5};
+
 var weights = [5, 4, 3, 2, 1];
 var sz = true;
 try {
@@ -1490,7 +1926,7 @@ function go(i2) {
   $("nav").children[1].classList.toggle("on", i2 !== 17);
   document.body.classList.toggle("udial", i2 === 17);
   $("pick").value = i2;
-  const orbField=$("orbs")?.closest("label");if(orbField)orbField.hidden=i2===74;
+  const orbField=$("orbs")?.closest("label");if(orbField)orbField.hidden=i2===74||i2===75;
   if ($("filterMenu").value) {
     $("filterMenu").value = "";
     $("filterMenu").oninput();
@@ -1596,7 +2032,7 @@ function bindPartner(){
  bindPersonSelectSearch($("partnerASearch"),$("partnerA17"));
  bindPersonSelectSearch($("partnerBSearch"),select);
  if($("partnerAApply"))$("partnerAApply").onclick=()=>applyPartnerA($("partnerA17").value);
- select.onchange=e=>{e.stopPropagation();applyPartner(select.value);};
+ select.onchange=e=>{e.stopPropagation();};
  $("partnerApply").onclick=()=>{if(select.value==="")return msg("Önce kayıtlı bir kişi seçin.");applyPartner(select.value);};
  $("partnerArchive").onclick=()=>go(68);
 }
@@ -1686,8 +2122,234 @@ function scan(fn,l2,h2,step=0.25){
 var long = (j, i2) => point(j, i2, E2)?.[0];
 var star = (n2) => r33StarAt(n2,dates[0],E2,sid())?.longitude??null;
 var trig = (x, a2) => a2.slice(0, 11).map((y, i2) => aspect(x, y) ? names[i2] + " " + aspect(x, y) : "").filter(Boolean).join(", ") || "—";
+const medFoodCatalog = {"version":"MED-51-draft","purpose":"Tarihsel kaynak kütüphanesi; klinik veya diyet önerisi değildir.","foods":[{"id":"food-001","name":"Arpa","english":"Barley","category":"Tahıl","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"287","thermal":"Soğuk","thermal_degree":"1","moisture":"Kuru","moisture_degree":"1","status":"retrieved_excerpt"}]},{"id":"food-002","name":"İnci arpa","english":"Pearl barley","category":"Tahıl","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"287","thermal":"Soğuk","thermal_degree":"1","moisture":"Kuru","moisture_degree":"1","status":"retrieved_excerpt"}]},{"id":"food-003","name":"Marul","english":"Lettuce","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"Khas","thermal":"Soğuk","thermal_degree":"2","moisture":"Göreceli nemlilik","moisture_degree":null,"status":"retrieved_excerpt"}]},{"id":"food-004","name":"Ayva","english":"Quince","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"Safarjal","thermal":"Soğuk","thermal_degree":"1 sonu","moisture":"Kuru","moisture_degree":"2 başlangıcı","status":"retrieved_excerpt"}]},{"id":"food-005","name":"Mercimek","english":"Lentil","category":"Baklagil","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"318","thermal":"Mutedil veya sıcak eğilimli","thermal_degree":null,"moisture":"Mutedil kuruluk","moisture_degree":null,"status":"retrieved_excerpt"}]},{"id":"food-006","name":"Acur","english":"Qiththa","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"357–358","thermal":"Soğuk","thermal_degree":"2 üst sınır","moisture":"Nemli","moisture_degree":"2 üst sınır","status":"retrieved_excerpt"}]},{"id":"food-007","name":"Roka","english":"Rocket","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"141–142","thermal":"Sıcak","thermal_degree":"2","moisture":"Kuru ve nemli","moisture_degree":"1 ve 1","status":"retrieved_excerpt"}]},{"id":"food-008","name":"Ceviz","english":"Walnut","category":"Kuruyemiş","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"150","thermal":"Sıcak","thermal_degree":"3","moisture":"Kuru","moisture_degree":"2","status":"prior_research_pending_recheck"}]},{"id":"food-009","name":"Susam","english":"Sesame","category":"Tohum","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"271–272","thermal":"Sıcak","thermal_degree":"1 ortası","moisture":"Nemli","moisture_degree":"1 sonu","status":"prior_research_pending_recheck"}]},{"id":"food-010","name":"Çörek otu","english":"Nigella","category":"Tohum","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"292–293","thermal":"Sıcak","thermal_degree":"3","moisture":"Kuru","moisture_degree":"3","status":"prior_research_pending_recheck"}]},{"id":"food-011","name":"Kimyon","english":"Cumin","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"398–399","thermal":"Sıcak","thermal_degree":"2","moisture":"Kuru","moisture_degree":"3","status":"prior_research_pending_recheck"}]},{"id":"food-012","name":"Sumak","english":"Sumac","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"270","thermal":"Soğuk","thermal_degree":"2","moisture":"Kuru","moisture_degree":"3","status":"prior_research_pending_recheck"}]},{"id":"food-013","name":"Karanfil","english":"Clove","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"364","thermal":"Sıcak","thermal_degree":"3","moisture":"Kuru","moisture_degree":"3","status":"prior_research_pending_recheck"}]},{"id":"food-014","name":"Kakule","english":"Cardamom","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"356","thermal":"Sıcak","thermal_degree":"3","moisture":"Kuru","moisture_degree":"3","status":"prior_research_pending_recheck"}]},{"id":"food-015","name":"Taze balık","english":"Fresh fish","category":"Balık","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"273","thermal":"Soğuk","thermal_degree":null,"moisture":"Nemli","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-016","name":"Tuzlanmış balık","english":"Salted fish","category":"Balık","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"273","thermal":"Sıcak","thermal_degree":null,"moisture":"Kuru","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-017","name":"Taze peynir","english":"Fresh cheese","category":"Süt ürünü","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"139","thermal":"Soğuk","thermal_degree":"2","moisture":"Nemli","moisture_degree":"2","status":"prior_research_pending_recheck"}]},{"id":"food-018","name":"Eski tuzlu peynir","english":"Aged salted cheese","category":"Süt ürünü","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"139","thermal":"Sıcak","thermal_degree":null,"moisture":"Kuru","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-019","name":"Tereyağı","english":"Butter","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"233","thermal":"Sıcak","thermal_degree":"1","moisture":"Nemli","moisture_degree":"1","status":"prior_research_pending_recheck"}]},{"id":"food-020","name":"Sade yağ","english":"Ghee","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"274","thermal":"Sıcak","thermal_degree":"1","moisture":"Bir miktar nemli","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-021","name":"Bal","english":"Honey","category":"Tatlandırıcı","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"322","thermal":"Sıcak","thermal_degree":"2","moisture":"Kuru","moisture_degree":"2","status":"prior_research_pending_recheck"}]},{"id":"food-022","name":"Ekşi nar","english":"Sour pomegranate","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"228","thermal":"Soğuk","thermal_degree":"2","moisture":"Kuru","moisture_degree":"2","status":"prior_research_pending_recheck"}]},{"id":"food-023","name":"Tatlı nar","english":"Sweet pomegranate","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"228","thermal":"Soğuk","thermal_degree":"1","moisture":"Bir miktar nemli","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-024","name":"Arpa suyu","english":"Barley water","category":"İçecek","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"287","thermal":"Soğutucu","thermal_degree":null,"moisture":"Nemlendirici","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-025","name":"Keten tohumu","english":"Linseed","category":"Tohum","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"94","thermal":"Sıcak","thermal_degree":"1","moisture":"Mutedil","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-026","name":"Beyaz nohut","english":"White chickpea","category":"Baklagil","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"174","thermal":"Sıcak","thermal_degree":"1","moisture":"Kuru","moisture_degree":"1","status":"prior_research_pending_recheck"}]},{"id":"food-027","name":"Pirinç","english":"Rice","category":"Tahıl","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"52","thermal":"Sıcak","thermal_degree":null,"moisture":"Kuru baskın","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-028","name":"Buğday","english":"Wheat","category":"Tahıl","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"177","thermal":"Sıcak","thermal_degree":"1","moisture":"Mutedil","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-029","name":"Yumurta sarısı","english":"Egg yolk","category":"Yumurta","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"118","thermal":"Sıcağa eğilimli","thermal_degree":null,"moisture":"Nemli","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-030","name":"Yumurta beyazı","english":"Egg white","category":"Yumurta","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"118","thermal":"Soğuğa eğilimli","thermal_degree":null,"moisture":"Nemli","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-031","name":"Olgunlaşmamış zeytin yağı","english":"Unripe olive oil","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"250","thermal":"Soğuk","thermal_degree":"1","moisture":"Kuru","moisture_degree":"1","status":"prior_research_pending_recheck"}]},{"id":"food-032","name":"Olgun zeytin yağı","english":"Ripe olive oil","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"250","thermal":"Ilımlı sıcak","thermal_degree":null,"moisture":"Bir miktar nemli","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-033","name":"Sirke","english":"Vinegar","category":"İçecek bileşeni","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"197–198","thermal":"Soğukluk baskın","thermal_degree":null,"moisture":"Kurutucu","moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-034","name":"Kahve","english":"Coffee","category":"İçecek","source_records":[]},{"id":"food-035","name":"Çay","english":"Tea","category":"İçecek","source_records":[]},{"id":"food-036","name":"Yulaf","english":"Oats","category":"Tahıl","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"464","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Nemliliğe eğilimli","moisture_degree":null}]},{"id":"food-037","name":"Buğday nişastası","english":"Wheat starch","category":"Tahıl","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"177","status":"prior_research_pending_recheck","thermal":"Soğuk","thermal_degree":null,"moisture":"Nemli","moisture_degree":null}]},{"id":"food-038","name":"Siyah nohut","english":"Black chickpea","category":"Baklagil","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"174","status":"prior_research_pending_recheck","thermal":"Göreceli","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-039","name":"Siyah maş","english":"Black gram","category":"Baklagil","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"426","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Mutedil","moisture_degree":null}]},{"id":"food-040","name":"Kabuklu siyah maş","english":"Unhulled black gram","category":"Baklagil","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"426","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Kuruluğa eğilimli","moisture_degree":null}]},{"id":"food-041","name":"Börülce","english":"Cowpea","category":"Baklagil","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"419","status":"prior_research_pending_recheck","thermal":"Sıcağa eğilimli","thermal_degree":null,"moisture":"Bileşik","moisture_degree":null}]},{"id":"food-042","name":"Tatlı badem","english":"Sweet almond","category":"Kuruyemiş","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"420","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Ilımlı nemli","moisture_degree":null}]},{"id":"food-043","name":"Fındık","english":"Hazelnut","category":"Kuruyemiş","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"64","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":"2","moisture":"Nemli","moisture_degree":"1"},{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"Bunduq","status":"prior_research_pending_recheck","thermal":"Bir miktar sıcak","thermal_degree":null,"moisture":"Az kuru","moisture_degree":null}]},{"id":"food-044","name":"Çam fıstığı (Pinus gerardiana)","english":"Pine nut","category":"Kuruyemiş","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"156","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":"2","moisture":"Kuru","moisture_degree":"2"}]},{"id":"food-045","name":"Antep fıstığı","english":"Pistachio","category":"Kuruyemiş","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"347","status":"prior_research_pending_recheck","thermal":"Cevizden daha sıcak","thermal_degree":null,"moisture":"Bir miktar nemli","moisture_degree":null}]},{"id":"food-046","name":"Karabiber","english":"Black pepper","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"351","status":"prior_research_pending_recheck","thermal":"Sıcak 4'e kadar","thermal_degree":null,"moisture":"Kuru 4'e kadar","moisture_degree":null}]},{"id":"food-047","name":"Uzun biber","english":"Long pepper","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"206","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":"3","moisture":"Kuru","moisture_degree":"2"}]},{"id":"food-048","name":"Seylan tarçını","english":"Cinnamon","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"Qirfah","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":"2","moisture":"Kuru","moisture_degree":"2"}]},{"id":"food-049","name":"Nane","english":"Mint","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"455","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":"2","moisture":"Kuru 2 ve nemlilik","moisture_degree":null}]},{"id":"food-050","name":"Bahçe rezenesi","english":"Fennel","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"222","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":"2","moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-051","name":"Yabani rezene","english":"Wild fennel","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"222","status":"prior_research_pending_recheck","thermal":"Çok sıcak","thermal_degree":null,"moisture":"Kuru","moisture_degree":"3"}]},{"id":"food-052","name":"Zerdeçal","english":"Turmeric","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"63","status":"prior_research_pending_recheck","thermal":"Sıcak 2'ye yakın","thermal_degree":null,"moisture":"Kuru 2'ye yakın","moisture_degree":null}]},{"id":"food-053","name":"Dereotu","english":"Dill","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"282–283","status":"prior_research_pending_recheck","thermal":"Sıcak 2–3","thermal_degree":null,"moisture":"Kuru 1–2","moisture_degree":null}]},{"id":"food-054","name":"Kişniş","english":"Coriander","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"Kuzbara","status":"prior_research_pending_recheck","thermal":"Soğuk","thermal_degree":null,"moisture":"Bileşik","moisture_degree":null}]},{"id":"food-055","name":"Sığır eti","english":"Beef","category":"Et","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"412","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Görece kuru","moisture_degree":null}]},{"id":"food-056","name":"Keçi eti","english":"Goat meat","category":"Et","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"412","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Kuru","moisture_degree":null}]},{"id":"food-057","name":"Koyun eti","english":"Mutton","category":"Et","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"412","status":"prior_research_pending_recheck","thermal":"Isıtıcı","thermal_degree":null,"moisture":"Görece nemli","moisture_degree":null}]},{"id":"food-058","name":"Tavşan eti","english":"Rabbit","category":"Et","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"412","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":null,"moisture":"Kuru","moisture_degree":null}]},{"id":"food-059","name":"Tavuk","english":"Chicken","category":"Et","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"412","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-060","name":"Ördek","english":"Duck","category":"Et","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"99, 412","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":null,"moisture":"Çok nemli","moisture_degree":null}]},{"id":"food-061","name":"Kaz","english":"Goose","category":"Et","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"99","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-062","name":"Genç güvercin","english":"Young pigeon","category":"Et","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"173","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":null,"moisture":"Aşırı nemli","moisture_degree":null}]},{"id":"food-063","name":"Yumurta","english":"Egg","category":"Yumurta","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"118","status":"prior_research_pending_recheck","thermal":"Mutedil","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-064","name":"Kaz yumurtası","english":"Goose egg","category":"Yumurta","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"118","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Görece kuru","moisture_degree":null}]},{"id":"food-065","name":"Kılıç balığı","english":"Swordfish","category":"Balık","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"273","status":"prior_research_pending_recheck","thermal":"Görece daha sıcak","thermal_degree":null,"moisture":"Nemli","moisture_degree":null}]},{"id":"food-066","name":"Yılan balığı","english":"Eel","category":"Balık","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"273","status":"prior_research_pending_recheck","thermal":"Görece daha sıcak","thermal_degree":null,"moisture":"Nemli","moisture_degree":null}]},{"id":"food-067","name":"Garum","english":"Fish sauce","category":"Balık","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"273","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":null,"moisture":"Kuru","moisture_degree":null}]},{"id":"food-068","name":"Karides","english":"Shrimp","category":"Deniz ürünü","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"230","status":"prior_research_pending_recheck","thermal":"Ilımlı sıcak","thermal_degree":null,"moisture":"Nemli","moisture_degree":null}]},{"id":"food-069","name":"Süt","english":"Milk","category":"Süt ürünü","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"406","status":"prior_research_pending_recheck","thermal":"Soğuğa eğilimli","thermal_degree":null,"moisture":"Nemlendirici","moisture_degree":null}]},{"id":"food-070","name":"Süt yağı","english":"Milk fat","category":"Süt ürünü","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"406","status":"prior_research_pending_recheck","thermal":"Mutedil / sıcak eğilimli","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-071","name":"Peynir altı suyu","english":"Whey","category":"Süt ürünü","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"406","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-072","name":"Ekşi süt","english":"Sour milk","category":"Süt ürünü","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"406","status":"prior_research_pending_recheck","thermal":"Soğuk","thermal_degree":null,"moisture":"Kuru","moisture_degree":null}]},{"id":"food-073","name":"Taze tuzlu peynir","english":"Fresh salted cheese","category":"Süt ürünü","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"139","status":"prior_research_pending_recheck","thermal":"Ilımlı","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-074","name":"Yarı olgun zeytin yağı","english":"Olive oil","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"250","status":"prior_research_pending_recheck","thermal":"Mutedil etki","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-075","name":"Susam yağı","english":"Sesame oil","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"271–272","status":"prior_research_pending_recheck","thermal":"Ilımlı ısıtıcı","thermal_degree":null,"moisture":"Nemlendirici","moisture_degree":null}]},{"id":"food-076","name":"Aspir yağı","english":"Safflower oil","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"217","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":"1","moisture":"Nemli","moisture_degree":"2"}]},{"id":"food-077","name":"Tatlı badem yağı","english":"Sweet almond oil","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"420","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-078","name":"Eski ceviz yağı","english":"Walnut oil","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"150–151","status":"prior_research_pending_recheck","thermal":"Göreceli nitelik","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-079","name":"Çörek otu yağı","english":"Black seed oil","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"250","status":"prior_research_pending_recheck","thermal":"Görece daha sıcak","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-080","name":"Tavuk yağı","english":"Chicken fat","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"285","status":"prior_research_pending_recheck","thermal":"Göreceli nitelik","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-081","name":"Horoz yağı","english":"Rooster fat","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"285","status":"prior_research_pending_recheck","thermal":"Göreceli nitelik","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-082","name":"Ördek yağı","english":"Duck fat","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"285","status":"prior_research_pending_recheck","thermal":"Daha ısıtıcı","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-083","name":"Deve yağı","english":"Camel fat","category":"Yağ","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"285","status":"prior_research_pending_recheck","thermal":"Çok ısıtıcı","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-084","name":"Saf su","english":"Water","category":"İçecek","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"423–424","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Nemlendirici","moisture_degree":null}]},{"id":"food-085","name":"Alkali su","english":"Alkaline water","category":"İçecek","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"423","status":"prior_research_pending_recheck","thermal":"Isıtıcı","thermal_degree":null,"moisture":"Kurutucu","moisture_degree":null}]},{"id":"food-086","name":"Keskin sirke","english":"Pungent vinegar","category":"İçecek","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"197","status":"prior_research_pending_recheck","thermal":"Sıcak","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null}]},{"id":"food-087","name":"Az keskin sirke","english":"Mild vinegar","category":"İçecek","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"197","status":"prior_research_pending_recheck","thermal":"Soğuk","thermal_degree":null,"moisture":"Nemli","moisture_degree":null}]},{"id":"food-088","name":"Keten tohumu suyu","english":"Linseed decoction","category":"İçecek","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"94","status":"prior_research_pending_recheck","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Nemli","moisture_degree":null}]},{"id":"food-089","name":"Kuzu eti","english":"Lamb","category":"Et","source_records":[{"author":"Galen","work":"On the Properties of Foodstuffs","locator":"116","thermal":"Belirtilmemiş","moisture":"Çok nemli","thermal_degree":null,"moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-090","name":"Keklik","english":"Partridge","category":"Et","source_records":[{"author":"Galen","work":"On the Properties of Foodstuffs","locator":"131","thermal":"Belirtilmemiş","moisture":"Belirtilmemiş","thermal_degree":null,"moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-091","name":"Elma suyu","english":"Apple juice","category":"İçecek","source_records":[{"author":"Galen","work":"On the Properties of Foodstuffs","locator":"89–90","thermal":"Soğuk","moisture":"Nemli","thermal_degree":null,"moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-092","name":"Ayva suyu","english":"Quince juice","category":"İçecek","source_records":[{"author":"Galen","work":"On the Properties of Foodstuffs","locator":"89–90","thermal":"Belirtilmemiş","moisture":"Büzücü özellik","thermal_degree":null,"moisture_degree":null,"status":"prior_research_pending_recheck"}]},{"id":"food-093","name":"Kayısı","english":"Apricot","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"438","thermal":"Soğuk","thermal_degree":"2","moisture":"Nemli","moisture_degree":"2","status":"retrieved_excerpt"}],"latin_source":"Prunus armeniaca"},{"id":"food-094","name":"Havuç","english":"Carrot","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"142","thermal":"Sıcak","thermal_degree":"3 sonu","moisture":"Nemli","moisture_degree":"1","status":"retrieved_excerpt","note":"Madde kök ve tohumları birlikte tartışır; derece köke özgü olarak doğrulanmadı."},{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"s. 246","thermal":"Sıcak","thermal_degree":"2 sonu","moisture":"Nemli","moisture_degree":"1","status":"retrieved_excerpt","edition":"Türkçe tercüme","note":"İngilizce kayıtla derece uyuşmazlığı; çözülmedi."}],"latin_source":"Daucus carota"},{"id":"food-095","name":"Kuru incir","english":"Dried fig","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"130","thermal":"Sıcak","thermal_degree":"1","moisture":"Belirtilmemiş","moisture_degree":null,"status":"retrieved_excerpt"}]},{"id":"food-096","name":"Olgunlaşmamış incir","english":"Unripe fig","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"130","thermal":"Soğuğa eğilimli","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null,"status":"retrieved_excerpt"}]},{"id":"food-097","name":"Şeftali","english":"Peach","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"201","thermal":"Soğuk","thermal_degree":"2 sonu","moisture":"Nemli","moisture_degree":"1 (sonu değil)","status":"retrieved_excerpt"}],"latin_source":"Prunus persica"},{"id":"food-098","name":"Olgun elma","english":"Ripe apple","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"123","thermal":"Çok soğuk","thermal_degree":null,"moisture":"Nemli","moisture_degree":null,"status":"retrieved_excerpt"}],"latin_source":"Pyrus malus"},{"id":"food-099","name":"Tatlı elma","english":"Sweet apple","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"123","thermal":"Sıcağa veya mutedilliğe eğilimli","thermal_degree":null,"moisture":"Nemli","moisture_degree":null,"status":"retrieved_excerpt"}],"latin_source":"Pyrus malus"},{"id":"food-100","name":"Ekşi elma","english":"Sour apple","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"123","thermal":"Soğuk","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null,"status":"retrieved_excerpt"}],"latin_source":"Pyrus malus"},{"id":"food-101","name":"Pancar","english":"Beet","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"268","thermal":"Bileşik / görüş farklılığı","thermal_degree":null,"moisture":"Nemli / görüş farklılığı","moisture_degree":null,"status":"identity_pending_recheck","note":"Bazı hekimler sıcak 1 kuru 1, diğerleri soğuk; metin bileşik özellik ve nemlilik bildirir. Sılk maddesinin modern pancar köküne uygulanması doğrulanmadı."}],"latin_source":"Beta vulgaris"},{"id":"food-102","name":"Üzüm kabuğu","english":"Grape peel","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"Ginab maddesi","thermal":"Soğuk","thermal_degree":null,"moisture":"Kuru","moisture_degree":null,"status":"retrieved_excerpt"}],"latin_source":"Vitis vinifera"},{"id":"food-103","name":"Üzüm eti","english":"Grape pulp","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"Ginab maddesi","thermal":"Sıcak","thermal_degree":null,"moisture":"Nemli","moisture_degree":null,"status":"retrieved_excerpt"}],"latin_source":"Vitis vinifera"},{"id":"food-104","name":"Üzüm çekirdeği","english":"Grape seed","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"Ginab maddesi","thermal":"Soğuk","thermal_degree":null,"moisture":"Kuru","moisture_degree":null,"status":"retrieved_excerpt"}],"latin_source":"Vitis vinifera"},{"id":"food-105","name":"Kavılca buğdayı","english":"Emmer wheat","category":"Tahıl","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"201","thermal":"Buğdaydan daha soğuk","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null,"status":"retrieved_excerpt"}],"latin_source":"Triticum dicocum"},{"id":"food-106","name":"Havlıcan","english":"Galangal","category":"Baharat","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"201","thermal":"Sıcak","thermal_degree":"2","moisture":"Kuru","moisture_degree":"2","status":"retrieved_excerpt"}],"latin_source":"Alpinia galanga"},{"id":"food-107","name":"Tatlı beyaz dut","english":"White mulberry","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 141","thermal":"Sıcak","thermal_degree":null,"moisture":"Nemli","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-108","name":"Ekşimsi Suriye dutu","english":"Syrian mulberry","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 141","thermal":"Soğuğa eğilimli","thermal_degree":null,"moisture":"Nemli","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-109","name":"Çin armudu","english":"Chinese pear","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 412","thermal":"Soğuk","thermal_degree":"1","moisture":"Kuru","moisture_degree":"2","status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-110","name":"Şah armudu","english":"Shah Amrud","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 412","thermal":"Mutedil","thermal_degree":null,"moisture":"Nemli","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-111","name":"Beyaz incir","english":"White fig","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 144","thermal":"Görece daha az sıcak","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-112","name":"Taze incir","english":"Moist fig","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 144","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Çok sulu","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":"Kaynak nemli incir ifadesini kullanır; taze ile eşleştirme geçici."}]},{"id":"food-113","name":"Olgunlaşmamış hurma","english":"Unripe date","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 111","thermal":"Soğuk","thermal_degree":"2","moisture":"Kuru","moisture_degree":"2","status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-114","name":"Kuru hurma","english":"Dried date","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 379","thermal":"Mutedil","thermal_degree":null,"moisture":"Mutedil kuruluk","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":"Alternatif görüş: sıcak 2."}]},{"id":"food-115","name":"Tatlı kavun","english":"Sweet melon","category":"Meyve","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 113","thermal":"Soğuk","thermal_degree":"1","moisture":"Nemli","moisture_degree":"2 sonu","status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-116","name":"Kuru kavun çekirdeği","english":"Dried melon seed","category":"Tohum","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 113","thermal":"Belirtilmemiş","thermal_degree":null,"moisture":"Kuru","moisture_degree":"2","status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-117","name":"Patlıcan","english":"Eggplant","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 102","thermal":"Sıcak","thermal_degree":"2","moisture":"Kuru","moisture_degree":"2","status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":"İbn Masarjawaih soğuk olarak niteler."}]},{"id":"food-118","name":"Soğan","english":"Onion","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 111","thermal":"Sıcak","thermal_degree":"3","moisture":"Fazla nemli","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-119","name":"Sarımsak","english":"Garlic","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 148","thermal":"Isıtıcı","thermal_degree":"2–4","moisture":"Kurutucu","moisture_degree":"2–4","status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":"Aralık korunur."}]},{"id":"food-120","name":"Turp kökü","english":"Radish root","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 357","thermal":"Sıcak","thermal_degree":"1","moisture":"Belirtilmemiş","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-121","name":"Lahana","english":"Cabbage","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 403","thermal":"Sıcak","thermal_degree":"1","moisture":"Kuru","moisture_degree":"2","status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-122","name":"Semizotu","english":"Purslane","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 115","thermal":"Soğuk","thermal_degree":"3","moisture":"Nemli","moisture_degree":"2 sonu","status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-123","name":"Beyaz kabak","english":"White pumpkin","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 376","thermal":"Soğuk","thermal_degree":"2","moisture":"Nemli","moisture_degree":"2","status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-124","name":"Pırasa","english":"Garden leek","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 177","thermal":"Hafif sıcak","thermal_degree":null,"moisture":"Belirtilmemiş","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":""}]},{"id":"food-125","name":"Kereviz","english":"Celery","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"PDF s. 400","thermal":"Başlangıçta sıcak","thermal_degree":null,"moisture":"Sonradan kuru","moisture_degree":null,"status":"retrieved_excerpt","edition":"Jamia Hamdard İngilizce tercüme","note":"Sıralı özellikler."}]},{"id":"food-126","name":"Ispanak","english":"Spinach","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"s. 160","thermal":"Soğuk","thermal_degree":"1 sonu","moisture":"Nemli","moisture_degree":null,"status":"retrieved_excerpt","edition":"Türkçe tercüme","note":"Nemlilik derecesinin kapsamı belirsiz."}]},{"id":"food-127","name":"Pazı","english":"Chard","category":"Sebze","source_records":[{"author":"İbn Sînâ","work":"El-Kânûn fi’t-Tıb, Kitap II","locator":"s. 523","thermal":"Bileşik kuvvetli","thermal_degree":null,"moisture":"Kökü nemli","moisture_degree":null,"status":"retrieved_excerpt","edition":"Türkçe tercüme","note":"Bazı hekimler sıcak ve kuru 1, diğerleri soğuk; pancar kökü ile özdeşleştirilmedi."}]}],"pending_research":["Erik: madde başlığı doğrulanacak","Şalgam: Lift maddesi","Salatalık: Khiyar maddesi","Pancar kökü: botanik eşleştirme","Havuç: baskılar arası derece farkı","Taze incir: nemli incir eşleştirmesi"]};
+function medFoodRows(query='',category='',quality='') {
+ const norm=v=>String(v??'').toLocaleLowerCase('tr');
+ return medFoodCatalog.foods.filter(f=>(!category||f.category===category)&&norm([f.name,f.english].join(' ')).includes(norm(query.trim()))).flatMap(f=>(f.source_records||[]).filter(r=>!quality||[r.thermal,r.moisture].some(v=>norm(v).includes(norm(quality)))).map(r=>[f.name,f.category,r.thermal,r.thermal_degree,r.moisture,r.moisture_degree,[r.author,r.work,r.edition,r.locator].filter(Boolean).join(' · '),[r.status,r.note].filter(Boolean).join(' · ')]));
+}
+function medFoodTable(q,c,k){const rows=medFoodRows(q,c,k);const e=v=>esc(String(v??'Belirtilmemiş'));return rows.length?'<div style="display:grid;gap:10px">'+rows.map(r=>'<article style="border:1px solid currentColor;border-radius:12px;padding:14px"><strong style="font-size:1.1em">'+e(r[0])+'</strong><small style="display:block">'+e(r[1])+'</small><p><b>'+e(r[2])+'</b> · <b>'+e(r[4])+'</b></p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><small>Sıcaklık / soğukluk derecesi</small><br>'+e(r[3])+'</div><div><small>Nemlilik / kuruluk derecesi</small><br>'+e(r[5])+'</div></div><p><small>'+e(r[6])+'</small></p><small>'+e(r[7])+'</small></article>').join('')+'</div>':note('Eşleşen kaynak kaydı yok.');}
+
 function study() {
+  
   bind17 = null;
+  if(page===11){html("out",head("Element ve nitelik")+'<div id="elementF"></div>');$("out").onchange=null;$("out").onkeydown=null;mountElementF($("elementF"),natalReady&&charts[0]?.[E2]?L(chartTimeFilter(charts[0][E2],p.birthTimeStatus)):[],true);return;}
+  if(page===75){
+    const medDefaults={aspect:1.5,midpoint:1.5};
+    const medValid=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=5;
+    let med={...anSessionMedGeometry};
+    const links=[[11,"Element ve nitelik"],[12,"Mizaç"],[17,"Orta noktalar"],[40,"Asteroidler"],[1,"Kraliyet yıldızları"],[2,"Behennyan yıldızları"],[41,"Sabit yıldız kataloğu"],[20,"Transit"],[24,"İkincil ilerletim"],[22,"Solar Arc"],[42,"Horary"],[74,"Kaynaklar"]];
+    let content=head("Medikal astroloji · tarihsel çalışma alanı")+note("Astroloji sağlık durumunu belirleyemez. Bu ekran teşhis, tedavi, hastalık riski veya prognoz üretmez.");
+    const medLibrary=[
+      ["Güneş","Kalp, sağ göz, büyük beyin","Kalıtım, canlılık, dolaşım, hiperemi",372,"Okunabilir"],
+      ["Ay","Mide, mukozalar, beyincik, lenf, kan serumu","Doğurganlık, sıvı dengesi, ruhsal alan",372,"Okunabilir"],
+      ["Merkür","Motor sinirler, eller, parmaklar","Konuşma ve işitme",372,"Okunabilir"],
+      ["Venüs","Böbrekler, bezler, toplardamarlar, yanaklar, ağız, deri, meme","",372,"Satır adı OCR metninde eksik; görsel teyit gerekli"],
+      ["Mars","Kaslar, bağlar, alyuvarlar, safra, burun","Cinsel işlevler",372,"Okunabilir"],
+      ["Jüpiter","Karaciğer, safra kesesi, akciğerler","Beslenme, kilo artışı, sıvı artışı, şişlik, glikojen dengesi",373,"Okunabilir"],
+      ["Satürn","İskelet, eklemler, dalak, deri, dişler, akyuvarlar","",373,"Okunabilir"],
+      ["Uranüs","Beyin ve omurilik zarları, omurga, hipofiz","Yaşamsal ritimler",373,"Okunabilir"],
+      ["Neptün","Epifiz, çölyak pleksus","Bilinçaltı",373,"Okunabilir"],
+      ["Plüton","Belirli organ belirtilmemiş","Yazar incelemenin tamamlanmadığını belirtir",373,"Kaynak sınırlı"],
+      ["Ay düğümleri","Belirli organ belirtilmemiş","Diğer insanlarla ilişkili tarihsel sembolizm",373,"Kaynak sınırlı"]
+    ];
+    const medAuditInventory=[["Sinir sistemi", "Beyin"], ["Sinir sistemi", "Beyincik"], ["Sinir sistemi", "Omurilik"], ["Sinir sistemi", "Sinirler"], ["Sinir sistemi", "Motor sinirler"], ["Sinir sistemi", "Duyu sinirleri"], ["Sinir sistemi", "Beyin ve omurilik zarları"], ["Dolaşım", "Kalp"], ["Dolaşım", "Kan"], ["Dolaşım", "Atardamarlar"], ["Dolaşım", "Toplardamarlar"], ["Dolaşım", "Alyuvarlar"], ["Dolaşım", "Akyuvarlar"], ["Solunum", "Akciğer"], ["Solunum", "Bronşlar"], ["Solunum", "Soluk borusu"], ["Sindirim", "Mide"], ["Sindirim", "İnce bağırsak"], ["Sindirim", "Kalın bağırsak"], ["Sindirim", "Karaciğer"], ["Sindirim", "Safra kesesi"], ["Sindirim", "Pankreas"], ["Sindirim", "Yemek borusu"], ["Boşaltım", "Böbrek"], ["Boşaltım", "Mesane"], ["Boşaltım", "Üreter"], ["Boşaltım", "Üretra"], ["Endokrin", "Hipofiz"], ["Endokrin", "Tiroit"], ["Endokrin", "Paratiroit"], ["Endokrin", "Böbreküstü bezleri"], ["Endokrin", "Epifiz"], ["Üreme", "Rahim"], ["Üreme", "Yumurtalıklar"], ["Üreme", "Testisler"], ["Üreme", "Prostat"], ["Üreme", "Meme"], ["Bağışıklık ve lenf", "Dalak"], ["Bağışıklık ve lenf", "Timüs"], ["Bağışıklık ve lenf", "Lenf düğümleri"], ["Kas ve iskelet", "Kemik"], ["Kas ve iskelet", "Kas"], ["Kas ve iskelet", "Eklemler"], ["Kas ve iskelet", "Tendonlar"], ["Kas ve iskelet", "Kıkırdak"], ["Kas ve iskelet", "Bağlar"], ["Kas ve iskelet", "Omurga"], ["Duyu", "Göz"], ["Duyu", "Kulak"], ["Duyu", "Burun"], ["Duyu", "Dil"], ["Deri", "Deri"], ["Deri", "Saç"], ["Deri", "Tırnaklar"]];
+    const medNerveAudit=[["Beyin", "Brain", "Encephalon", "Soğukluk 10; nemlilik 5 (Galen sırası); §487 uyku ve uyanıklığı tarihsel gözlem olarak ele alır, doğal mizaç ölçümü değildir", "s. 66–67, §48–49; s. 271, §487", "Güneş: büyük beyin; tüm beyinle eşitlenmez"], ["Beyincik", "Cerebellum", "Cerebellum", "Ayrı mizaç doğrulanmadı", "—", "Ay"], ["Omurilik", "Spinal cord", "Medulla spinalis", "Soğukluk 9; nemlilik 6 (Galen sırası)", "s. 66–67, §48–49", "Ayrı kayıt yok; omurga ile eşitlenmez"], ["Sinirler", "Nerves", "Nervi", "Soğukluk 8", "s. 66, §48", "Genel sinir kaydı yok"], ["Motor sinirler", "Motor nerves", "Nervi motorii", "Kuruluk 9; duyu sinirlerine göre daha soğuk ve kuru; kaynak bunu itidal ile bağdaştırır", "s. 68, §50", "Merkür"], ["Duyu sinirleri", "Sensory nerves", "Nervi sensorii", "Kuruluk 11; motor sinirlerden ayrı değerlendirilir; kaynak oransal kuruluğun motor sinirlerle aynı olmadığını belirtir", "s. 68, §50", "Ayrı kayıt yok"], ["Beyin ve omurilik zarları", "Meninges", "Meninges", "Özel mizaç doğrulanmadı; genel zar kaydıyla eşitlenmez", "—", "Uranüs"]];
+    const medCirculationAudit=[["Kalp", "Heart", "Cor", "Sıcaklık 1 (pneuma ile); kuruluk 10; üç ana organ arasında görece kuru", "s. 60, 66–68 §47, §50", "Güneş (s. 372)"], ["Kan", "Blood", "Sanguis", "Sıcaklık 2; nemlilik 2 (Galen sırası)", "s. 66–67 §47, §49", "Kan serumu: Ay; tüm kan ile eşitlenmez"], ["Atardamarlar", "Arteries", "Arteriae", "Duvarları sıcaklık 8; atardamarlar kuruluk 7", "s. 66, 68 §47, §50", "Ayrı kayıt yok"], ["Toplardamarlar", "Veins", "Venae", "Duvarları sıcaklık 9; toplardamarlar kuruluk 8", "s. 66, 68 §47, §50", "Venüs (s. 372; görsel teyit gerekli)"], ["Alyuvarlar", "Red blood cells", "Erythrocyti", "Ayrı mizaç doğrulanmadı; kan niteliği aktarılmaz", "—", "Mars (s. 372)"], ["Akyuvarlar", "White blood cells", "Leucocyti", "Ayrı mizaç doğrulanmadı; kan niteliği aktarılmaz", "—", "Satürn (s. 373)"]];
+    const medCirculationTable=q=>table(["Türkçe","İngilizce","Latince","Tarihsel nitelik","El-Kânûn Cilt I","Mevcut Ebertin aktarımı (yeniden doğrulanmadı)"],medCirculationAudit.filter(r=>r.join(" ").toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"))).map(r=>r.map(esc)));
+    const medNerveExpanded=[["Büyük beyin", "Cerebrum", "Cerebrum", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Güneş: mevcut aktarım; kaynak doğrulaması bekliyor"], ["Beyin kabuğu", "Cerebral cortex", "Cortex cerebri", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Beyin sapı", "Brainstem", "Truncus encephali", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Talamus", "Thalamus", "Thalamus", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Hipotalamus", "Hypothalamus", "Hypothalamus", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Bazal çekirdekler", "Basal nuclei", "Nuclei basales", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Hipokampus", "Hippocampus", "Hippocampus", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Amigdala", "Amygdala", "Corpus amygdaloideum", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Sert zar", "Dura mater", "Dura mater", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Örümceksi zar", "Arachnoid mater", "Arachnoidea mater", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["İnce zar", "Pia mater", "Pia mater", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Beyin omurilik sıvısı", "Cerebrospinal fluid", "Liquor cerebrospinalis", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Kraniyal sinirler", "Cranial nerves", "Nervi craniales", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Spinal sinirler", "Spinal nerves", "Nervi spinales", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Sinir düğümleri", "Ganglia", "Ganglia", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Somatik sinir sistemi", "Somatic nervous system", "Systema nervosum somaticum", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Otonom sinir sistemi", "Autonomic nervous system", "Systema nervosum autonomicum", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Sempatik sistem", "Sympathetic nervous system", "Pars sympathica", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Parasempatik sistem", "Parasympathetic nervous system", "Pars parasympathica", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"], ["Enterik sinir sistemi", "Enteric nervous system", "Systema nervosum entericum", "Ayrı tarihsel mizaç doğrulanmadı", "—", "Kaynak doğrulaması bekliyor"]];
+    const medNerveCanonIII=[['Beyin','Doğal mizaç','Soğuk ve nemli; tarihsel işlevsel gerekçelerle açıklanır.','26'],['Beyin','Anatomik ayrım','Zarlar, beyin cevheri ve boşluklar; sağ-sol ayrımı. Tarihsel boşluk modeli modern ventrikül işleviyle eşitlenmez.','26'],['Beyin, omurilik, sinirler','Göreceli yapı','Ön beyin daha yumuşak, arka bölüm daha sert; omurilik ve hareket sinirleriyle tarihsel bağlantı. Sertlik kuruluk derecesi değildir.','27–28'],['Beyin ve omurilik zarları','Anatomi','İnce ve kalın örtüler tarif edilir; modern üç zarın her birine ayrı mizaç atanmaz.','28'],['Beyin','İtidal','Duyusal, yönetici ve hareket işlevlerinin dengesi; doğal soğuk-nemli nitelikle çelişmez.','59'],['Beyin','Mizaç değişimi','Galen aktarımı ve İbn Sînâ değerlendirmesi; maddeli ve maddesiz değişimler ayrılır.','60'],['Sinirler','Tarihsel sınıflandırma','Mizaç, yapı ve bütünlük bozuklukları ayrı ele alınır; duyu ve hareket işlevleri tartışılır.','241']];
+    const medNerveCanonIIITable=q=>table(['Yapı','Konu','Tarihsel açıklama','Cilt III, 2018, s.'],medNerveCanonIII.filter(r=>r.join(' ').toLocaleLowerCase('tr').includes(q.trim().toLocaleLowerCase('tr'))).map(r=>r.map(esc)));
+    const medNerveParacelsus=[["Beyin / baş","Koç","Baş ve beyin, Koç mührü bağlamında ilişkilendirilir; doğal mizaç veya genel gezegen yöneticiliği olarak aktarılmaz.","138"],["Beyin","Kuruluk","Beyin kuruluğu ayrı bir tarihsel konu olarak listelenir; doğal mizaç derecesi doğrulanmadı.","107–108 (içindekiler)"],["Sinir sistemi","Falling-evil","Metin nöbetlerin zamanlamasını ve ön belirtilerini ayırır; modern epilepsi sınıflandırması değildir.","102"],["Beyin / optik sinirler","Vertigo","Metin mide, beyin ve optik sinirler arasında tarihsel buhar açıklaması kurar; modern fizyoloji değildir.","129"],["Sinir sistemi","Palsy","Felç başlığı ayrı olarak listelenir; organ mizacı çıkarılmaz.","109–110 (içindekiler)"]];
+    const medNerveParacelsusTable=q=>table(["Yapı","Konu","Tarihsel açıklama","Turner, 1656, s."],medNerveParacelsus.filter(r=>r.join(" ").toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"))).map(r=>r.map(esc)));
+    const medNerveTable=q=>table(["Türkçe","İngilizce","Latince","Tarihsel nitelik","El-Kânûn Cilt I","Mevcut Ebertin aktarımı (yeniden doğrulanmadı)"],medNerveAudit.concat(medNerveExpanded).filter(r=>r.join(" ").toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"))).map(r=>r.map(esc)));
+    const medAuditAliases={Beyin:['büyük beyin'],Akciğer:['akciğerler'],Böbrek:['böbrekler'],Kemik:['iskelet'],Kas:['kaslar'],Sinirler:['sinir'],Göz:['sağ göz']};
+    const medAuditTable=q=>{const norm=x=>x.toLocaleLowerCase('tr');const canon=medInterpret52.canonOrgans().rows;const ranks=medInterpret52.canonOrganRanks().groups;return table(['Sistem','Organ / yapı','Ebertin mevcut kayıt','İbn Sînâ mevcut kayıt','Otomatik karşılaştırma'],medAuditInventory.filter(r=>norm(r.join(' ')).includes(norm(q.trim()))).map(([g,n])=>{const keys=[norm(n),...(medAuditAliases[n]||[])];const eb=medLibrary.filter(r=>r[1].split(',').some(x=>keys.includes(norm(x.trim()))));const ca=canon.find(r=>norm(r[0])===norm(n));const rr=ranks.flatMap(r=>r.items.filter(x=>keys.includes(norm(x))).map(()=>r.quality));return [esc(g),esc(n),esc(eb.length?eb.map(r=>r[0]+' (s. '+r[3]+', '+r[4]+')').join('; '):'Eşleşme yok'),esc([ca?'Temel kayıt':null,...rr].filter(Boolean).join(', ')||'Eşleşme yok'),['Kalp','Beyin','Karaciğer','Kemik','Kan','Et dokusu','Akciğer','Mide'].includes(n)?'Var':'Yok'];}));};
+    const medGroups=["Natal konumlar ve ev başlangıçları","Natal açılar, orta noktalar ve ev yerleşimleri","Kozmobiyolojik geometri ve deklinasyon","Grafik efemeris ve yaşam grafiği"];
+    let medVisible=[false,false,false,false];
+    try{const v=JSON.parse(localStorage.getItem("anMedVisible")||"null");if(Array.isArray(v)&&v.length===4&&v.every(x=>typeof x==="boolean"))medVisible=v;}catch(_){}
+    const medRows=q=>medLibrary.filter(r=>r.join(" ").toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"))).map(r=>[esc(r[0]),esc(r[1]),esc(r[2]||"Belirtilmemiş"),"Tablo C · s. "+r[3],esc(r[4])]);
+    const medTable=q=>table(["Gösterge","Organ / doku","Tarihsel biyolojik karşılık","Kaynak","Metin durumu"],medRows(q));
+    const medTabs=["Astrolojik Göstergeler","Organ ve Sistem Kütüphanesi","Mizaç Teorisi","Mizaç Kaymaları","Besin ve Mizaç Kütüphanesi","Hazırlama ve Kombinasyonlar","Kaynaklar ve Yöntemler"];
+    const medDescriptions=["Gezegenler, burçlar, evler, orta noktalar, sabit yıldızlar","Tarihsel anatomik karşılıklar","Dört ve dokuz mizaç, doğuştan ve edinilmiş mizaç","Basit ve bileşik niteliklerin karşılaştırılması","12 besin kategorisi, kaynaklı nitelikler ve dereceler","Pişirme, olgunluk, işleme ve tarihsel bileşimler","Yazar, eser, sayfa ve görüş farklılıkları"];
+    const medIcons=["◎","♙","◉","⇄","♧","♨","▤"];
+    content+='<div id="medHome" role="navigation" aria-label="Medikal Astroloji bölümleri" style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:12px 0;width:100%;height:auto;overflow:visible">'+medTabs.map((t,i)=>'<button type="button" data-med-tab="'+i+'" aria-expanded="false" style="display:flex;align-items:center;text-align:left;white-space:normal;width:100%;min-width:0;height:auto;min-height:80px;box-sizing:border-box;padding:12px;gap:12px;border:1px solid #d4dfec;border-radius:12px;background:#fff;color:#183752;font:600 15px/1.4 system-ui"><span aria-hidden="true" style="font-size:25px">'+medIcons[i]+'</span><span style="flex:1;min-width:0;overflow-wrap:anywhere"><strong style="font:600 16px/1.4 system-ui;color:inherit">'+esc(t)+'</strong><small style="display:block;margin-top:5px;opacity:.8">'+esc(medDescriptions[i])+'</small></span><span aria-hidden="true">›</span></button>').join('')+'</div><button id="medBack" hidden>‹ Medikal Astroloji menüsü</button>';
+    const medOpen=i=>'<section data-med-panel="'+i+'" hidden style="margin-top:16px">'+head(medTabs[i]);
+    const medClose='</section>';
+    content+=medOpen(4);
+    content+=head("Besin kütüphanesi · MED-51")+note(medFoodCatalog.foods.length+" besin. Tarihsel kaynak görüşleri; beslenme veya tedavi önerisi değildir. Doğrulama bekleyen kayıtlar kesin kabul edilmez.")+'<section id="medFoodLibrary"><label>Besin ara <input id="medFoodSearch" type="search"></label> <label>Kategori <select id="medFoodCategory"><option value="">Tümü</option>'+[...new Set(medFoodCatalog.foods.map(f=>f.category))].sort().map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label> <label>Nitelik <select id="medFoodQuality"><option value="">Tümü</option>'+['Sıcak','Soğuk','Kuru','Nemli'].map(c=>'<option>'+c+'</option>').join('')+'</select></label><div id="medFoodResults">'+medFoodTable('','','')+'</div></section>';
+    content+=medClose+medOpen(1);
+    content+=head("Türkçe medikal referans kütüphanesi")+note("Reinhold Ebertin · Astrological Healing · Tablo C, basılı s. 372–373. Tarihsel sembolizm; klinik geçerlilik iddiası yoktur.")+'<label>Organ, doku veya gezegen ara <input id="medLibrarySearch" type="search" placeholder="Örn. kalp, Satürn"></label><div id="medLibraryResults">'+medTable("")+'</div>';
+    {const h=medInterpret52.canonOrgans();content+=head('İbn Sînâ — Organların doğal mizaçları')+note(esc(h.source))+note(esc(h.limit))+'<div id="medCanonResults">'+table(['Organ / doku','Isı niteliği','Nem niteliği','Kaynak'],h.rows.map(r=>r.map(esc)))+'</div>';}
+    const medRankTable=q=>medInterpret52.searchOrganRanks(q).map(g=>'<details'+(q.trim()?' open':'')+'><summary>'+esc(g.quality+' — '+g.source)+'</summary>'+(g.rows.length?table(['Sıra','Organ / doku'],g.rows.map(r=>[String(r.rank),esc(r.name)])):note('Eşleşme yok.'))+'</details>').join('');
+    {const r=medInterpret52.canonOrganRanks();content+=head('Organların dört nitelik sıralaması')+note(esc(r.limit))+note(esc(r.context))+'<div id="medRankResults">'+medRankTable('')+'</div>';}
+    content+=head('Sinir sistemi — kaynak denetimi')+note('İbn Sînâ §487 (s. 271): uyku baskınlığını soğuk-nemli, uyanıklık baskınlığını sıcak-kuru beyin mizacıyla ilişkilendirir. Bu tarihsel gözlem, uyku bozukluğu tanısı veya astrolojik çıkarım değildir. §50 (s. 68): motor ve duyu sinirlerinin itidali kendi yapılarına göre değerlendirilir. Alt yapılara genel beyin niteliği aktarılmaz.')+note('Sıralama numaraları mizaç derecesi değildir. Tarihsel nitelikler sağlık ölçümü değildir. Ebertin sütunu mevcut aktarımı gösterir; yeni kaynak teyidi değildir.')+'<details><summary>Sinir sistemi kayıtları</summary><div id="medNerveResults">'+medNerveTable('')+'</div></details>';
+    content+=head('Dolaşım sistemi — kaynak denetimi')+note('Kan ve tarihsel hıltlar modern kan hücreleriyle eşitlenmez. Sıralama mizaç derecesi değildir. Astrolojik ilişkiler sağlık göstergesi değildir.')+'<details><summary>Dolaşım sistemi kayıtları</summary><div id="medCirculationResults">'+medCirculationTable('')+'</div></details>';
+    content+=head('Sinir sistemi — El-Kânûn Cilt III')+note('Tokadî Mustafa Efendi tercümesi, Türkiye Yazma Eserler Kurumu, 2018. Tarihsel açıklamalar modern tanı veya tedavi önerisi değildir.')+'<details><summary>Cilt III kaynak kayıtları</summary><div id="medNerveCanonIIIResults">'+medNerveCanonIIITable('')+'</div></details>';
+    content+=head('Sinir sistemi — Paracelsus')+note('Of the Supreme Mysteries of Nature, Robert Turner, 1656. Tarihsel sembolizm; klinik geçerlilik veya tedavi önerisi değildir. İçindekilerden alınan kayıtlar ayrıca işaretlidir.')+'<details><summary>Paracelsus kaynak kayıtları</summary><div id="medNerveParacelsusResults">'+medNerveParacelsusTable('')+'</div></details>';
+    content+=head('Organ envanteri — kapsam denetimi')+note('Kontrol listesi anatomik kapsam hedefidir; yeni tarihsel eşleştirme değildir. Eşleşme yok ifadesi kaynakta yok anlamına gelmez. Ebertin kayıtları mevcut aktarım durumuyla gösterilir; eş adlar yalnızca arama amaçlıdır.')+'<details><summary>Envanter denetimi</summary><div id="medAuditResults">'+medAuditTable('')+'</div></details>';
+    content+=head('Genel mizaç ve organ karşılaştırması')+note('Seçili A/B/C hesabı otomatik aktarılır; organın sağlık durumu hesaplanmaz.')+'<label>Organ <select id="medOrganChoice">'+['Kalp','Beyin','Karaciğer','Kemik','Kan','Et dokusu','Akciğer','Mide'].map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label><div id="medOrganCompare" aria-live="polite"></div>';
+    content+=medClose;
+    content+=medOpen(2)+note("Tarihsel mizaç modeli; astrolojik element puanları ile aynı veri değildir.")+table(["Mizaç","Nitelikler","Tarihsel element"],[["Demevî","Sıcak – Nemli","Hava"],["Safravî","Sıcak – Kuru","Ateş"],["Balgamî","Soğuk – Nemli","Su"],["Sevdavî","Soğuk – Kuru","Toprak"],["Sıcak","Sıcak","—"],["Soğuk","Soğuk","—"],["Nemli","Nemli","—"],["Kuru","Kuru","—"],["Mutedil","Dengeli","—"]])+note("Doğuştan ve edinilmiş mizaç: tarihsel kaynak ayrıntıları doğrulama bekliyor.")+head("Element ve Nitelik modülünden alınan sonuçlar")+note("Salt okunur ortak sonuçlar. Konum ve puan değişikliklerini Element ve Nitelik modülünde yapın.")+'<div id="elementFMed"></div>'+head("Astrolojik mizaç hesaplama")+ '<label>Hesaplama yöntemi <select id="medOrb"><option value="A">A — Lilly / Orb A</option><option value="B">B — Lilly / Orb B</option><option value="C">C — Basit astrolojik mizaç</option></select></label>'+note("A: Yükselen, Ay fazı, mevsim, açılar ve otomatik ön aday veya elle seçilen hâkim gezegen; geniş orb tablosu. B: Aynı yöntem, daha dar orb tablosu. C: ASC, Ay, ASC yöneticisi ve Güneş burçlarının elementleri; isteğe bağlı Merkür–Satürn. Faz ve mevsim düzeltmesi yok. A/B deneysel Lilly uyarlamalarıdır; ASC toleransı 3°06′ (örnek haritadan türetilmiş deneysel tercih; genel tarihsel kural değildir), Ay için toplam yarım orb geçici tercihtir.")+'<div id="medLordWrap"><label>Hâkim gezegen <select id="medLord"><option value="auto">Otomatik ön aday</option><option value="-1">Seçilmedi</option><option value="0">Güneş</option><option value="1">Ay</option><option value="2">Merkür</option><option value="3">Venüs</option><option value="4">Mars</option><option value="5">Jüpiter</option><option value="6">Satürn</option></select></label><div id="medLordDetails"></div></div><label id="medExtendedWrap"><input type="checkbox" id="medExtended"> Merkür–Satürn dahil</label><div id="medAstroResult"></div>'+'<button type="button" id="medAstroReset">Varsayılan puanlara dön</button><p id="medAstroProfile" role="status"></p>'+head("Formüller ve puanlama ayarları")+note("Gezegen ve burç nitelikleri karşılaştırılır; karşıtlar iptal edilir. Kalan katkılar ağırlıkla çarpılır. Eksik veri sınıflandırılmaz. Bu model özgün Lilly hesabı olarak doğrulanmamıştır. A/B genel hesapları, III. kitap s. 743–744 örneğini yeniden üreten ayrı denetim fonksiyonundan farklıdır. C modern basit puanlama tercihidir; Lilly yöntemi değildir.")+medClose;
+    const medOpp=[['Demevî','Sıcak – Nemli','Soğuk – Kuru'],['Safravî','Sıcak – Kuru','Soğuk – Nemli'],['Balgamî','Soğuk – Nemli','Sıcak – Kuru'],['Sevdavî','Soğuk – Kuru','Sıcak – Nemli'],['Sıcak','Sıcak','Soğuk'],['Soğuk','Soğuk','Sıcak'],['Nemli','Nemli','Kuru'],['Kuru','Kuru','Nemli'],['Mutedil','Dengeli','Tek karşıt yok']];
+    content+=medOpen(3)+note("Yalnızca tarihsel nitelik karşılaştırması; kişisel diyet veya tedavi önerisi değildir.")+'<label>Mizaç <select id="medOppSelect">'+medOpp.map((r,i)=>'<option value="'+i+'">'+r[0]+'</option>').join('')+'</select></label><div id="medOppResult"></div>'+head('Mizaç sınıfları arasında değişim yönü')+note('Başlangıç ve sonraki sınıfı örnek olarak seçin. Gerçek sağlık değişimi hesaplanmaz.')+'<label>Başlangıç <select id="medShiftFrom">'+medOpp.map(r=>'<option>'+esc(r[0])+'</option>').join('')+'</select></label><label>Sonraki <select id="medShiftTo">'+medOpp.map(r=>'<option>'+esc(r[0])+'</option>').join('')+'</select></label><div id="medShiftResult" aria-live="polite"></div>'+head('Nitelik puanları arasında değişim')+note('Örnek puanları girin. Aynı yöntem ve ağırlıkları kullanın; sağlık ölçümü değildir.')+['Başlangıç','Sonraki'].map((label,i)=>'<fieldset><legend>'+label+'</legend>'+['Sıcak','Soğuk','Nemli','Kuru'].map((k,j)=>'<label>'+k+' <input type="number" min="0" step="1" id="medShiftScore'+i+j+'" value="'+[[4,5,2,7],[3,6,4,5]][i][j]+'"></label>').join('')+'</fieldset>').join('')+'<div id="medShiftScoreResult" aria-live="polite"></div>'+(()=>{const h=medInterpret52.canonShiftRelations();return '<details><summary>'+esc(h.title)+'</summary>'+table(['Başlangıç','Tarihsel bileşik yön','Açıklama'],h.rows.map(r=>[esc(r.from),esc(r.to),esc(r.text+' ('+r.locator+')')]))+note(esc(h.compound))+note(esc(h.causes))+note(esc(h.limit))+note(esc(h.source))+'</details>';})()+medClose;
+    content+=medOpen(5)+note("Hazırlama ve bileşik mizaç kaynak denetimi sürüyor. Dereceler toplanarak yemek mizacı hesaplanmaz.")+table(["Araştırma kaydı","Durum"],[["Arpa tanesi / arpa suyu","Ayrı katalog kayıtları"],["Mercimek / arpa suyu","Kaynak doğrulaması bekliyor"],["Mercimek / Silq","Kaynak ve botanik doğrulaması bekliyor"]])+medClose;
+    content+=medOpen(0);
+    content+=head("Haritadan veri seç")+note("Varsayılan olarak hesaplama tabloları kapalıdır. Seçimler saklanır.")+medGroups.map((g,i)=>'<label style="display:block"><input type="checkbox" id="medGroup'+i+'" '+(medVisible[i]?'checked':'')+'> '+esc(g)+'</label>').join("")+'<button id="medGroupsApply">Veri seçimini uygula</button>';
+    content+=head("Medikal geometri ayarları")+note("Bağımsız deneysel sınırlar: açı "+med.aspect+"°, orta nokta "+med.midpoint+"°. Genel harita orb ayarı değişmez.")+'<label>Açı orb (°) <input id="medAspectOrb" type="number" min="0" max="5" step="0.01" value="'+med.aspect+'"></label> <label>Orta nokta orb (°) <input id="medMidOrb" type="number" min="0" max="5" step="0.01" value="'+med.midpoint+'"></label> <button id="medApply">Uygula</button> <button id="medReset">Varsayılan</button><p id="medStatus" role="status"></p>';
+    if(medVisible[0] && natalReady && charts[0]?.[E2]){
+      const a=L(chartDisplayTimeFilter(charts[0][E2],p.birthTimeStatus));
+      content+=head("1. Natal gezegen ve burç konumları")+table(["Gösterge","Konum"],range(11).map(i=>[body(i),pos(a[i])]));
+      content+=head("2. Ev başlangıçları")+(birthTimeStatus(p.birthTimeStatus)==="Bilinmiyor"?note("Doğum saati bilinmiyor; evler hesaplanmış kabul edilmez."):note(esc(chartTimeNotice(p.birthTimeStatus)||"Seçili ev sistemi"))+table(["Ev","Konum"],range(12).map(i=>[i+1,pos(a[17+i])])));
+    }else if(medVisible[0]) content+=note("Natal veriler hazır değil.");
+    if(medVisible[1] && natalReady && charts[0]?.[E2]){
+      const a=L(chartDisplayTimeFilter(charts[0][E2],p.birthTimeStatus));
+      const pairs=[], mids=[];
+      for(let i=0;i<10;i++)for(let j=i+1;j<10;j++){
+        if(!Number.isFinite(a[i])||!Number.isFinite(a[j]))continue;
+        const angle=Math.abs(diff(a[i],a[j])), label=aspect(a[i],a[j]);
+        if(label)pairs.push([body(i),body(j),deg(angle),label]);
+        const m=shortArcMidpoint(a[i],a[j]);
+        mids.push([body(i),body(j),pos(m),Number.isFinite(m)?pos(mod2(m+180)):"Belirsiz"]);
+      }
+      content+=head("3. Natal açı incelemesi")+note("Genel açı motoru; orb: "+esc(String(orb))+"°. Tıbbi anlam yüklenmez.")+table(["Nokta A","Nokta B","Ayrım","Açı"],pairs.length?pairs:[["—","—","—","Eşleşme yok"]]);
+      content+=head("4. Orta nokta geometrisi")+note("On gezegenin kısa yay orta noktaları ve karşıtları. Tam karşıtlıkta tekil kısa yay orta noktası yoktur. Ebertin yorumları doğrulanmadı.")+table(["Nokta A","Nokta B","Orta nokta","Karşıt nokta"],mids);
+      const known=birthTimeStatus(p.birthTimeStatus)!=="Bilinmiyor";
+      content+=head("5. Natal ev yerleşimleri")+(known?table(["Gezegen","Konum","Ev"],range(10).map(i=>[body(i),pos(a[i]),Number.isFinite(a[i])?home(a[i],a):"Eksik"])):note("Doğum saati bilinmiyor; ev yerleşimleri gösterilmez."));
+    }
+    if(medVisible[2] && natalReady && charts[0]?.[E2]){
+      const a=L(chartDisplayTimeFilter(charts[0][E2],p.birthTimeStatus));
+      const ix=[...range(11),...(birthTimeStatus(p.birthTimeStatus)==="Bilinmiyor"?[]:[29,30])].filter(i=>Number.isFinite(a[i]));
+      const nm=i=>i===29?"ASC":i===30?"MC":body(i);
+      const fold=(x,n)=>((x%n)+n)%n;
+      const nearest=x=>{const d=Math.abs(diff(x,0)),k=Math.round(d/45)*45;return [k,Math.abs(d-k)];};
+      const ap=[],mp=[];
+      for(let u=0;u<ix.length;u++)for(let v=u+1;v<ix.length;v++){
+        const i=ix[u],j=ix[v], [k,r]=nearest(a[i]-a[j]);
+        if(r<=med.aspect)ap.push([nm(i),nm(j),k+"°",r.toFixed(4)+"°"]);
+        const m=shortArcMidpoint(a[i],a[j]);
+        if(!Number.isFinite(m))continue;
+        for(const t of ix){if(t===i||t===j)continue;const [q,e]=nearest(a[t]-m);if(e<=med.midpoint)mp.push([nm(t),nm(i)+" / "+nm(j),pos(m),q+"°",e.toFixed(4)+"°"]);}
+      }
+      content+=head("Ebertin · ayrı geometrik profil")+note("Tarihsel kozmobiyoloji geometrisi. Kullanıcı ayarlı deneysel tarama sınırları; doğrulanmış Ebertin gezegen orb profili değildir. Evler ve varsayımsal gezegenler bu tabloya dahil edilmez.");
+      content+=table(["Nokta","Boylam","90° kadran","45° kadran"],ix.map(i=>[nm(i),pos(a[i]),fold(a[i],90).toFixed(4)+"°",fold(a[i],45).toFixed(4)+"°"]));
+      const xy=(v,r)=>[300+r*Math.sin(v*Math.PI/45),300-r*Math.cos(v*Math.PI/45)];
+      const ticks=range(90).map(v=>{const [x,y]=xy(v,170),[u,w]=xy(v,v%5===0?158:165);return `<line x1="${x}" y1="${y}" x2="${u}" y2="${w}"/>`;}).join("");
+      const colors=["#d97706","#64748b","#0891b2","#db2777","#dc2626","#9333ea","#475569","#0d9488","#2563eb","#a16207","#475569"];
+      const occupied=[];
+      const marks=ix.slice().sort((i,j)=>fold(a[i],90)-fold(a[j],90)).map(i=>{
+        const v=fold(a[i],90),[u,w]=xy(v,170),[x,y]=xy(v,148);
+        const name=i===29?"ASC":i===30?"MC":(glyph[i]||names[i]||"?");
+        const color=colors[i]||"currentColor";
+        const minutes=Math.round(v*60)%5400, degree=Math.floor(minutes/60)+"° "+String(minutes%60).padStart(2,"0")+"′";
+        let q=0,r=125,pt=xy(v,r);
+        while(occupied.some(o=>Math.abs(o[0]-pt[0])<64&&Math.abs(o[1]-pt[1])<32)&&q<120){q++;r=125-28*(q%4);pt=xy(v+Math.ceil(q/4)*3*(q%2?1:-1),r);}
+        if(q===120){pt=[490,35+occupied.length*38];}
+        occupied.push(pt);
+        return `<g stroke="${color}"><title>${esc(i===29||i===30?name:names[i]||name)} ${v.toFixed(4)}°</title><line x1="${u}" y1="${w}" x2="${x}" y2="${y}"/><line x1="${x}" y1="${y}" x2="${pt[0]}" y2="${pt[1]}" opacity=".45"/><circle cx="${x}" cy="${y}" r="2.5" fill="${color}"/><text x="${pt[0]}" y="${pt[1]}" text-anchor="middle" stroke="none" fill="${color}" font-size="21">${esc(name)}</text><text x="${pt[0]}" y="${pt[1]+13}" text-anchor="middle" stroke="none" fill="${color}" font-size="11">${degree}</text></g>`;
+      }).join("");
+      const labels=range(6).map(k=>{const [x,y]=xy(k*15,190);return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" stroke="none" fill="currentColor">${k*15}°</text>`;}).join("");
+      content+=head("90° kadran · geometrik görünüm")+note("Renkli glifler ve katlanmış derece/dakika. Kılavuz çizgileri gerçek açısal konumu gösterir; etiketler çakışmayı azaltmak için kaydırılabilir.")+`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" style="max-width:100%;color:inherit" role="img" aria-label="90 derece kadran"><g stroke="currentColor" fill="none"><circle cx="300" cy="300" r="170"/>${ticks}${marks}${labels}</g></svg>`;
+      const dc=[];for(const i of ix.filter(i=>i<10)){try{const v=at(dates[0],i,2048)?.[1];if(Number.isFinite(v)&&Math.abs(v)<=90)dc.push([i,v]);}catch{}}
+      const ds=v=>(v>=0?"+":"")+v.toFixed(5)+"°";
+      const dp=[],dm=[];for(let u=0;u<dc.length;u++)for(let v=u+1;v<dc.length;v++){const [i,x]=dc[u],[j,y]=dc[v];const d=Math.abs(Math.abs(x)-Math.abs(y));if(d<=1)dp.push([nm(i),nm(j),x*y<0?"Kontra paralel":"Paralel",ds(d)]);dm.push([nm(i),nm(j),ds((x+y)/2)]);}
+      content+=head("Deklinasyon · on gezegen")+note("Mevcut ekvatoryal koordinat servisi. Eksik veri sayısı: "+(10-dc.length))+table(["Nokta","Deklinasyon"],dc.map(([i,v])=>[nm(i),ds(v)]));
+      content+=head("Paralel ve kontra paralel")+note("Deneysel 1° tarama sınırı; kaynak orb doğrulaması açık.")+table(["A","B","Tür","Fark"],dp);
+      content+=head("Deklinasyon orta noktaları")+table(["A","B","İşaretli ortalama"],dm);
+      content+=head("Kozmobiyolojik açılar")+table(["A","B","Açı","Orb"],ap);
+      content+=head("Orta nokta temasları")+note("Tam karşıt çiftler atlanır; hedef nokta çiftin üyesi olamaz. 180° karşıt orta nokta aynı 45° ailesindedir.")+table(["Hedef","Çift","Orta nokta","Açı","Orb"],mp);
+    }
+    if(medVisible[3] && natalReady && charts[0]?.[E2]){
+      const start=dates[1], natal=dates[0];
+      if(Number.isFinite(start)&&Number.isFinite(natal)){
+        const graph=(title,base,span,step,scale,description)=>{
+          const series=range(10).map(i=>({i,values:[]}));
+          for(let k=0;k<=span;k++)for(const s of series){let v=null;try{const q=skyPoint(base+k*step,s.i,E2);if(q&&Number.isFinite(q[0]))v=mod2(q[0])%45;}catch{}s.values.push(v);}
+          const palette=["#d97706","#64748b","#0891b2","#db2777","#dc2626","#9333ea","#475569","#0d9488","#2563eb","#a16207"];
+          let svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 330" width="820" style="max-width:100%" role="img" aria-label="'+esc(title)+'">';
+          for(let y=0;y<=45;y+=5){const py=285-y*5.8;svg+=`<line x1="45" x2="795" y1="${py}" y2="${py}" stroke="currentColor" opacity=".18"/><text x="4" y="${py+4}" fill="currentColor" font-size="11">${y}°</text>`;}
+          for(let k=0;k<=4;k++){const x=45+750*k/4;svg+=`<text x="${x}" y="310" text-anchor="middle" fill="currentColor" font-size="11">${Math.round(span*k/4)} ${scale}</text>`;}
+          for(const s of series){let prev=null,d="";s.values.forEach((v,k)=>{if(v===null){prev=null;return;}d+=(prev===null||Math.abs(v-prev)>22.5?"M":"L")+(45+750*k/span)+" "+(285-v*5.8)+" ";prev=v;});svg+=`<path d="${d}" fill="none" stroke="${palette[s.i]}" stroke-width="1.5"><title>${esc((glyph[s.i]||"")+" "+(names[s.i]||"—"))}</title></path>`;}
+          svg+='</svg>';
+          return head(title)+note(description)+svg+para(series.map(s=>`<span style="color:${palette[s.i]}">${esc((glyph[s.i]||"")+" "+(names[s.i]||"—"))}</span>`).join(" · "))+para("Eksik örnek: "+series.reduce((n,s)=>n+s.values.filter(v=>v===null).length,0));
+        };
+        content+=graph("45° grafik efemeris",start,365,1,"gün","Seçili transit tarihinden itibaren 365 gün; günlük örnekleme. Kesin temas veya durağanlaşma taraması değildir.");
+        content+=graph("İkincil ilerletim · deneysel yaşam grafiği",natal,100,1,"yıl","Doğumdan itibaren bir efemeris günü = bir yaş yılı; yıllık örnekleme, 45° katlama. Ebertin özgün yaşam diyagramının tam uygulaması değildir. Doğum saati belirsizse özellikle Ay yaklaşık kabul edilir.");
+      }
+    }
+    content+=head("6. İlgili hesaplama modülleri")+"<p>Mevcut hesaplama ekranlarına bağlantılar; medikal yorum veya risk puanı içermez.</p>"+links.map(([n,label])=>'<button data-jump="'+n+'">'+label+'</button>').join("");
+    content+=medClose+medOpen(6);
+    content+=head("7. Kaynak doğrulama durumu")+table(["Alan","Durum"],[["Burç ve anatomi","Kaynak sayfası doğrulanmadı"],["Gezegen ve fizyoloji","Ebertin Tablo C, s. 372–373; Venüs satır adı teyit bekliyor"],["Evler ve tarihsel sağlık sembolizmi","Kaynak sayfası doğrulanmadı"],["Ebertin orta nokta yorumları","Kaynak sayfası doğrulanmadı"],["Decumbiture","Yöntem doğrulanmadı; hesaplama yok"],["Medikal Horary","Genel Horary erişimi; ayrı yöntem yok"]]);
+    content+=head("8. Tarihsel çalışma raporu")+note("Rapor görüntülenen referansları, seçilen geometrik tabloları ve kaynak denetim durumunu içerir. Sağlık değerlendirmesi değildir.")+'<button id="medReportExport">Raporu HTML olarak kaydet</button>';
+    content+=medClose;
+    html("out",content);$("out").onchange=null;$("out").onkeydown=null;
+    const medPanels=[...$("out").querySelectorAll("[data-med-panel]")],medButtons=[...$("out").querySelectorAll("[data-med-tab]")];
+    const showMedTab=n=>{medPanels.forEach(el=>{el.hidden=Number(el.dataset.medPanel)!==n;el.style.display=el.hidden?'none':'';});medButtons.forEach(el=>el.setAttribute('aria-expanded',String(Number(el.dataset.medTab)===n)));$("medHome").style.display=n<0?'grid':'none';$("medBack").hidden=n<0;$("medBack").style.display=n<0?'none':'';try{sessionStorage.setItem('anMedTab',String(n));}catch(_){} };
+    medButtons.forEach(el=>el.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();showMedTab(Number(el.dataset.medTab));}));$("medBack").addEventListener("click",e=>{e.preventDefault();e.stopPropagation();showMedTab(-1);});let medInitial=-1;try{const v=sessionStorage.getItem('anMedTab');if(v!==null&&/^[0-6]$/.test(v))medInitial=Number(v);}catch(_){}showMedTab(medInitial);
+    const medEls=["Ateş","Toprak","Hava","Su"], medPositions=natalReady&&charts[0]?.[E2]?L(chartDisplayTimeFilter(charts[0][E2],p.birthTimeStatus)):[];
+    const shared=elementResultH(elementStateH(natalReady&&charts[0]?.[E2]?L(chartTimeFilter(charts[0][E2],p.birthTimeStatus)):[]));
+    $("elementFMed").innerHTML=shared.missing||!shared.total?note('Ortak element sonucu eksik. Doğum saati kesin değilse ASC ve MC hesap dışında kalır; Element ve Nitelik ekranında eksik göstergeleri kontrol edin veya puanlarını sıfırlayın.'):table(['Element','Puan','Yüzde'],medEls.map((n,i)=>[n,shared.e[i],(100*shared.e[i]/shared.total).toFixed(1)+'%']))+table(['Nitelik','Puan','Yüzde'],['Öncü','Sabit','Değişken'].map((n,i)=>[n,shared.m[i],(100*shared.m[i]/shared.total).toFixed(1)+'%']));
+    let medPrefs={method:'A',weights:{A:{},B:{},C:{}},extended:false,lord:'auto'};
+    try{const saved=JSON.parse(localStorage.getItem('anMedMethodsS'));if(saved&&['A','B','C'].includes(saved.method)){medPrefs.method=saved.method;medPrefs.extended=saved.extended===true;if(['auto','-1','0','1','2','3','4','5','6'].includes(saved.lord))medPrefs.lord=saved.lord;for(const k of ['A','B','C'])for(const [id,v] of Object.entries(saved.weights?.[k]||{}))if(Number.isInteger(v)&&v>=0&&v<=1000)medPrefs.weights[k][id]=v;}}catch(_){}
+    const saveMedPrefs=()=>{try{localStorage.setItem('anMedMethodsS',JSON.stringify(medPrefs));}catch(_){}};
+    $("medOrb").value=medPrefs.method;$("medExtended").checked=medPrefs.extended;$("medLord").value=medPrefs.lord;
+    let astroWeights;
+
+    const medTransferStatus={"Biliniyor":"exact","Yaklaşık":"approximate","Bilinmiyor":"unknown","Belirtilmemiş":"unspecified"}[birthTimeStatus(p.birthTimeStatus)];
+    const compareAllMed=(current)=>{
+      const asc=medPositions[29], ruler=Number.isFinite(asc)?rulers[sign(asc)]:-1;
+      const candidate=classicalLordCandidateU(medPositions,lotSect(dates[0],E2,+p.lon,+p.lat),charts[0]?.[E2]?.map(r=>r?.[1]),Object.fromEntries(["Regulus","Spica","Algol"].map(n=>[n,star(n)])));
+      const lord=medPrefs.lord==='auto'?(candidate?.selected??-1):Number(medPrefs.lord);
+      const houses=Array.from({length:9},(_,i)=>{const x=i<7?medPositions[i]:i===7?medPositions[10]:Number.isFinite(medPositions[10])?(medPositions[10]+180)%360:NaN;return Number.isFinite(x)&&Array.from(medPositions.slice(17,29)).length===12&&Array.from(medPositions.slice(17,29)).every(Number.isFinite)?houseIndex(x,medPositions):null;});
+      const inputs=['A','B','C'].map(method=>{if(method===current.method)return current;try{if(method==='C'){const ids=[29,1,ruler,0,...(medPrefs.extended?[2,3,4,5,6]:[])];return medTransfer20.transfer({method,birthTime:medTransferStatus,rows:ids.map((i,j)=>({id:'C-'+j+'-'+i,weight:medPrefs.weights.C[j]??1,quality:Number.isFinite(medPositions[i])?medLillyR.signQuality(medPositions[i]):null}))});}const rows=medLillyR.addLordContributors(medLillyR.chartRows(medPositions,ruler,lord,method,houses,3.1),medPositions,lord,candidate?.rows?.slice().sort((a,b)=>b.total-a.total).map(r=>r.i)??[]).map(r=>({...r,weight:medPrefs.weights[method][r.id]??r.weight??1}));return medTransfer20.transfer({method,rows,birthTime:medTransferStatus,lord:lord>=0?lord:null,lordMode:lord<0?'unselected':medPrefs.lord==='auto'?'numeric-candidate':'manual',ascOrb:3.1});}catch(_){return {method,status:'unavailable'};}});
+      const c=medInterpret52.compareMethods(inputs),fmt=x=>x===null?'—':(x>0?'+':'')+x.toFixed(2)+'%';
+      return '<details open><summary>A / B / C karşılaştırmalı yorum</summary>'+table(['Yöntem','Sınıf','Isı','Nem','Durum'],c.rows.map(r=>[r.method,esc(r.classification),fmt(r.heat),fmt(r.moisture),r.valid?(r.status==='provisional'?'Geçici':'Hesaplandı'):'Eksik']))+note(esc(c.text))+c.pairs.map(r=>note(esc(r.pair+': '+r.text))).join('')+note(esc(c.limitation))+'</details>';
+    };
+    const observationsHtml=()=>{const x=medInterpret52.canonObservations();return '<details><summary>'+esc(x.title)+'</summary>'+x.rows.map(r=>'<details><summary>'+esc(r.id+'. '+r.title)+'</summary>'+note(esc(r.text))+note(esc(r.limit))+note(esc(r.locator))+'</details>').join('')+note(esc(x.source))+note(esc(x.limit))+'</details>';};
+    const acquiredHtml=data=>{const x=medInterpret52.interpretAcquired(data);return '<details><summary>'+esc(x.title)+'</summary>'+note(esc(x.astro))+note(esc(x.innate))+note(esc(x.acquired))+x.observations.map(t=>note(esc(t))).join('')+note(esc(x.conclusion))+note(esc(x.source))+'</details>';};
+    let currentOrganTransfer=null;
+    const refreshOrganCompare=()=>{const r=medInterpret52.compareOrganTransfer(currentOrganTransfer,$("medOrganChoice").value);$("medOrganCompare").innerHTML=r.available?note(esc('Yöntem '+r.method+' · '+r.classification+(r.provisional?' · Geçici sonuç':'')))+note(esc(r.profile))+table(['Eksen','Genel','Organ','İlişki'],r.rows.map(x=>[x.axis,x.general,x.organ,x.relation].map(esc)))+note(esc(r.explanation))+note(esc(r.context))+(r.ranks.length?table(['Nitelik','Kaynak sırası','Kaynak'],r.ranks.map(x=>[x.quality,String(x.rank),x.source].map(esc))):note('Doğrudan sıralama kaydı yok.'))+note(esc(r.limit))+note(esc(r.source)):note(esc(r.text));};
+    $("medOrganChoice").onchange=refreshOrganCompare;
+    const clearOrganTransfer=()=>{currentOrganTransfer=null;refreshOrganCompare();};
+    const showTransfer=(data,elementData=shared,labels={})=>{currentOrganTransfer=data;refreshOrganCompare();const el=$("medAstroScore");if(!el)return;const r=medInterpret52.interpret(data);if(!r.available){el.insertAdjacentHTML("beforeend",note(r.text)+acquiredHtml(data)+observationsHtml()+compareAllMed(data));return;}const er=medInterpret52.interpretElements(elementData.missing?null:elementData.e,data,data.method==='C'?'C':'shared');const elementHtml=head(esc(er.title||'Element yorumu'))+note(esc(er.text))+(er.available?er.relations.map(x=>note(esc(x))).join('')+note(esc(er.comparison))+note(esc(er.limitation)):'');const cr=medInterpret52.interpretContributions(data,labels);const contributionHtml=head('Göstergelerin bireysel katkıları')+(cr.available?'<details><summary>Her göstergenin puanı ve etkisi</summary>'+cr.rows.map(x=>note(esc(x.label+': '+x.points.map((v,i)=>['Sıcak','Soğuk','Nemli','Kuru'][i]+' '+v).join(', ')+'. Isı: '+x.heatRole+'; nem: '+x.moistureRole+'.'))).join('')+note('Aynı gezegen farklı gösterge rolleriyle katkı sağlayabilir. Bunlar mevcut hesaplama satırlarıdır, yeni puan eklenmez.')+'</details>':note('Katkı ayrıntıları doğrulanamadı.'));const rr=medInterpret52.interpretRoles(data,labels);const roleHtml=rr.available?head('Temel göstergelerin yorumu')+rr.sections.map(s=>head(esc(s.title))+note(esc(s.text))).join('')+note(esc(rr.lordText))+note(esc(rr.limitation)):'';const mix=medInterpret52.interpretMixture(data);const mixHtml=mix.available?head('Karma eğilim ve karşıtlık analizi')+mix.axes.map(a=>note(esc(a.text))).join('')+note(esc(mix.text))+note(esc(mix.adjacentText))+note(esc(mix.limitation)):'';const canon=medInterpret52.interpretCanon(data);const canonHtml=canon.available?'<details><summary>İbn Sînâ — tarihsel mizaç yorumu</summary>'+head(esc(canon.kind))+note(esc(canon.text))+note(esc(canon.context))+note(esc(canon.limit))+note(esc(canon.source))+'</details>':'';const bars=Object.entries(data.scores).map(([k,v])=>{const labels={hot:'Sıcak',cold:'Soğuk',wet:'Nemli',dry:'Kuru'},colors={hot:'#dc2626',cold:'#2563eb',wet:'#0891b2',dry:'#b7791f'},total=k==='hot'||k==='cold'?data.scores.hot+data.scores.cold:data.scores.wet+data.scores.dry;return '<div style="margin:8px 0">'+labels[k]+' · '+v+'<div style="height:12px;background:#ddd;border-radius:4px"><div style="height:12px;border-radius:4px;background:'+colors[k]+';width:'+(total?100*v/total:0)+'%"></div></div></div>';}).join('');el.insertAdjacentHTML("beforeend",head(esc(r.title))+bars+head('Isı ve nem analizi')+note(esc(r.heatDirection+' · %'+r.heat+' / '+r.moistureDirection+' · %'+r.moisture))+head('Genel mizaç yorumu')+note(esc(r.text))+note(esc(r.description))+head('Baskınlık yapısı')+note(esc(r.profile))+head('Karşıt katkılar')+note(esc(r.counter))+mixHtml+canonHtml+acquiredHtml(data)+observationsHtml()+compareAllMed(data)+elementHtml+roleHtml+contributionHtml+(r.provisional?note('Geçici astrolojik sonuç: yöntem veya veri sınırlamaları mevcut.'):'')+'<details><summary>Kaynak ve yorum sınırları</summary>'+note(esc(r.historical))+'</details>');};
+    const refreshMedCalc=()=>{clearOrganTransfer();
+      const method=$("medOrb").value;medPrefs.method=method;astroWeights=new Map(Object.entries(medPrefs.weights[method]));$("medLordWrap").hidden=method==='C';$("medExtendedWrap").hidden=method!=='C';$("medLordWrap").style.display=method==='C'?'none':'';$("medExtendedWrap").style.display=method==='C'?'':'none';saveMedPrefs();
+      if(birthTimeStatus(p.birthTimeStatus)==='Bilinmiyor'){$("medAstroResult").innerHTML=note('Doğum saati bilinmiyor: ASC modeli hesaplanamaz.');$("medLordDetails").innerHTML="";$("medAstroProfile").textContent="";return;}
+      if(method==='C'){
+        const asc=medPositions[29],ids=[29,1,Number.isFinite(asc)?rulers[sign(asc)]:-1,0,...($("medExtended").checked?[2,3,4,5,6]:[])];
+        $("medAstroResult").innerHTML=table(['Gösterge','Burç','Element','Puan'],ids.map((i,j)=>{const a=medPositions[i],valid=Number.isFinite(a);return [esc(names[i]||'Eksik gösterge'),valid?esc(S2(a)):'Eksik',valid?medEls[sign(a)%4]:'—','<input type="number" min="0" max="1000" step="1" id="medAstroWeight'+j+'" value="'+(astroWeights.get(String(j))??1)+'" style="width:70px">'];}))+'<div id="medAstroScore"></div>';
+        const update=()=>{clearOrganTransfer();const weights=ids.map((_,j)=>$("medAstroWeight"+j).valueAsNumber);if(weights.some(w=>!Number.isInteger(w)||w<0||w>1000)){$("medAstroScore").innerHTML=note('Geçersiz puan.');return;}const r=elementTallyF(ids.map((i,j)=>[Number.isFinite(medPositions[i])?sign(medPositions[i]):-1,weights[j]]));weights.forEach((w,j)=>medPrefs.weights.C[j]=w);saveMedPrefs();const t=medTemperScore(r.e);const transferRows=ids.map((i,j)=>({id:"C-"+j+"-"+i,weight:weights[j],quality:Number.isFinite(medPositions[i])?medLillyR.signQuality(medPositions[i]):null}));$("medAstroScore").innerHTML=r.missing?note('Eksik konum: sınıflandırma yapılmadı.'):table(['Element','Puan','Yüzde'],medEls.map((n,i)=>[n,r.e[i],r.total?(100*r.e[i]/r.total).toFixed(1)+'%':'—']))+table(['Sıcak','Soğuk','Nemli','Kuru'],[[t.hot,t.cold,t.wet,t.dry]])+head('Matematiksel sınıf: '+t.result);$("medAstroProfile").textContent=(birthTimeUncertain(p.birthTimeStatus)?"Doğum saati doğrulanmamış; sonuç geçici. ":"")+(weights.some(w=>w!==1)?'Kullanıcı puanlaması':'Varsayılan basit puanlama');showTransfer(medTransfer20.transfer({method:'C',rows:transferRows,birthTime:medTransferStatus}),r,Object.fromEntries(transferRows.map((x,j)=>[x.id,(j===0?"Yükselen":j===2?"ASC yöneticisi / ":"")+(j===0?"":names[ids[j]]||"Eksik")])));};ids.forEach((_,j)=>$("medAstroWeight"+j).oninput=update);update();return;
+      }
+      const candidate=classicalLordCandidateU(medPositions,lotSect(dates[0],E2,+p.lon,+p.lat),charts[0]?.[E2]?.map(r=>r?.[1]),Object.fromEntries(["Regulus","Spica","Algol"].map(n=>[n,star(n)])));
+      const elevation=Array.from({length:7},(_,i)=>r31Altitude(dates[0],i,E2,+p.lon,+p.lat));
+      const lord=$("medLord").value==='auto'?(candidate?.selected??-1):Number($("medLord").value);
+      $("medLordDetails").innerHTML=note('Ön aday: esas asalet, ev, hareket, hız, yön ve Güneş yakınlığı. Açı, düğüm ve yıldız puanları 1° geçici toleransla dahil. Eksik hız, düğüm veya yıldız varsa otomatik seçim yapılmaz. Kuşatılma: yalnızca boylam komşuluğu adayı, kesin ceza hesaplanmaz. Karşılıklı ağırlama: yönetim +5, yücelim +4, karma belirsiz; en yüksek tek puan gösterilir. İkisi de toplam puana dahil edilmez. mevcut Lilly horary Ptolemaik sınır ve üçlü tablosu kullanılır (kaynak denetimi bekliyor). Ufuk yüksekliği karşılaştırma amaçlıdır; toplam puana eklenmez. Tam Lilly profili değildir. '+(candidate?(candidate.selected>=0?'Otomatik sayısal ön aday: '+names[candidate.selected]+'; ikinci adayla puan farkı: '+candidate.scoreGap+' (tarihsel kesin seçim değildir)':'Otomatik seçim yapılamadı; sayısal adaylar: '+candidate.candidates.map(i=>names[i]).join(' / ')):'Eksik veri'))+(candidate?table(['Gezegen','Esas','Ev puanı','Ev no','Ufuk yüksekliği','Hareket','Hız','Yön','Güneş','Açı','Düğüm','Yıldız','Kuşatma (bilgi)','Ağırlama (bilgi)','Toplam'],candidate.rows.map(r=>[names[r.i],r.essential,r.house,houseIndex(medPositions[r.i],medPositions),Number.isFinite(elevation[r.i])?elevation[r.i].toFixed(2)+'°':'Eksik',r.motion??'Eksik',r.pace??'Eksik',r.orientation,r.solar,r.aspects,r.nodes,r.fixed,r.enclosureCandidate===true?'Aday · doğrulanmadı':r.enclosure??'Belirsiz',r.reception??'Belirsiz',r.total])):'');
+      const asc=medPositions[29],baseRows=medLillyR.chartRows(medPositions,Number.isFinite(asc)?rulers[sign(asc)]:-1,lord,$("medOrb").value,Array.from({length:9},(_,i)=>{const x=i<7?medPositions[i]:i===7?medPositions[10]:Number.isFinite(medPositions[10])?(medPositions[10]+180)%360:NaN;return Number.isFinite(x)&&Array.from(medPositions.slice(17,29)).length===12&&Array.from(medPositions.slice(17,29)).every(Number.isFinite)?houseIndex(x,medPositions):null;}),3.1);
+      const rows=medLillyR.addLordContributors(baseRows,medPositions,lord,candidate?.rows?.slice().sort((a,b)=>b.total-a.total).map(r=>r.i)??[]);
+      const quality=q=>q?[q[0]>0?'Sıcak':q[0]<0?'Soğuk':'',q[1]>0?'Nemli':q[1]<0?'Kuru':''].filter(Boolean).join(' – ')||'Katkı yok':'Eksik';
+      $("medAstroResult").innerHTML=note("Ay burcu yöneticisi örnek haritada bulunur; genel kurallarda ayrı sayılmadığından varsayılan 0 puandır. Güney düğümü: ortak kuruluk deneysel varsayımdır. Mars/Satürn kare ve karşıtlık satırlarının ağırlığı düzenlenebilir; kaynak sabit ek puan vermez. Ek hâkim gezegen satırları varsayılan 0 puandır; asalet tablosunu inceleyerek katkıyı elle açabilirsiniz. Hâkim gezegen seçiminde yükselim ve yakın güçteki adaylar ayrıca değerlendirilmelidir (Lilly, s. 531–534).")+table(['Gösterge','Nitelik','Puan'],rows.map((r,j)=>[esc(r.label),quality(r.quality),'<input type="number" min="0" max="1000" step="1" id="medAstroWeight'+j+'" value="'+(astroWeights.get(r.id)??r.weight??1)+'" style="width:70px">']))+'<div id="medAstroScore"></div>';
+      const update=()=>{clearOrganTransfer();try{const weighted=rows.map((r,j)=>({...r,weight:$("medAstroWeight"+j).valueAsNumber}));const result=medLillyR.score(weighted);weighted.forEach((r,j)=>{if(r.weight===(rows[j].weight??1))delete medPrefs.weights[method][r.id];else medPrefs.weights[method][r.id]=r.weight;});saveMedPrefs();$("medAstroScore").innerHTML=table(['Sıcak','Soğuk','Nemli','Kuru'],[[result.hot,result.cold,result.wet,result.dry]])+head('Matematiksel sınıf: '+result.result)+note('Dört klasik sınıfa matematiksel eşleme: '+medLillyR.historicalClass(result))+(()=>{const b=medLillyR.balanceReview(result);const fmt=x=>x===null?'Veri yok':(x>0?'+':'')+x.toFixed(1)+'%';return b?table(['Nitelik ekseni','Normalize fark'],[['Sıcak − soğuk',fmt(b.heat)],['Nemli − kuru',fmt(b.moisture)]])+note('Farkın işareti yalnızca matematiksel eğilimi gösterir. Lilly (III, s. 743–744), 7/6/6/7 örneğinde belirgin fazlalık saptamamış ve karma mizaç yorumu yapmıştır. Genel bir eşik tanımlamamıştır. Bu sonuç tıbbi teşhis değildir.'):'';})();$("medAstroProfile").textContent=(birthTimeUncertain(p.birthTimeStatus)?"Doğum saati doğrulanmamış; sonuç geçici. ":"")+(weighted.some((r,j)=>r.weight!==(rows[j].weight??1))?'Kullanıcı puanlaması':'Deneysel varsayılan puanlama');showTransfer(medTransfer20.transfer({method,rows:weighted,birthTime:medTransferStatus,lord:lord>=0?lord:null,lordMode:lord<0?'unselected':$("medLord").value==='auto'?'numeric-candidate':'manual',ascOrb:3.1}),shared,Object.fromEntries(rows.map(x=>[x.id,x.label])));}catch(e){$("medAstroScore").innerHTML=note('Geçersiz puan.');}};
+      rows.forEach((_,j)=>$("medAstroWeight"+j).oninput=update);update();
+    };
+    $("medLord").onchange=()=>{medPrefs.lord=$("medLord").value;refreshMedCalc();};$("medOrb").onchange=refreshMedCalc;$("medExtended").onchange=()=>{medPrefs.extended=$("medExtended").checked;refreshMedCalc();};$("medAstroReset").onclick=()=>{medPrefs.weights[$("medOrb").value]={};refreshMedCalc();};refreshMedCalc();
+    const refreshOpp=()=>{const r=medOpp[Number($("medOppSelect").value)];$("medOppResult").innerHTML=table(["İncelenen nitelikler","Tarihsel karşıt"],[[r[1],r[2]]]);};$("medOppSelect").onchange=refreshOpp;refreshOpp();
+    const refreshShift=()=>{const r=medInterpret52.compareTemperamentShift($("medShiftFrom").value,$("medShiftTo").value);$("medShiftResult").innerHTML=r.available?table(['Eksen','Değişim'],[['Isı',esc(r.heat)],['Nem',esc(r.moisture)]])+note(esc(r.text))+note(esc(r.limit)):note(esc(r.text));};$("medShiftFrom").onchange=refreshShift;$("medShiftTo").onchange=refreshShift;refreshShift();
+    const refreshShiftScores=()=>{const read=i=>Object.fromEntries(['hot','cold','wet','dry'].map((k,j)=>[k,$('medShiftScore'+i+j).valueAsNumber]));const r=medInterpret52.compareTemperamentScores(read(0),read(1));const fmt=v=>(v>0?'+':'')+v.toFixed(2).replace('.',',');$('medShiftScoreResult').innerHTML=r.available?note(esc(r.beforeClass+' → '+r.afterClass))+table(['Eksen','Başlangıç (%)','Sonraki (%)','Fark (yüzde puan)'],[['Isı',fmt(r.heat.before),fmt(r.heat.after),fmt(r.heat.delta)],['Nem',fmt(r.moisture.before),fmt(r.moisture.after),fmt(r.moisture.delta)]])+note(esc(r.heat.text+' '+r.moisture.text))+note(esc(r.text))+note(esc(r.limit)):note(esc(r.text));};for(let i=0;i<2;i++)for(let j=0;j<4;j++)$('medShiftScore'+i+j).oninput=refreshShiftScores;refreshShiftScores();
+
+    const refreshFood=()=>{$("medFoodResults").innerHTML=medFoodTable($("medFoodSearch").value,$("medFoodCategory").value,$("medFoodQuality").value);};
+    $("medFoodSearch").oninput=refreshFood;$("medFoodCategory").onchange=refreshFood;$("medFoodQuality").onchange=refreshFood;
+    $("medLibrarySearch").oninput=()=>{$("medLibraryResults").innerHTML=medTable($("medLibrarySearch").value);const q=$("medLibrarySearch").value.trim().toLocaleLowerCase("tr");$("medRankResults").innerHTML=medRankTable(q);$("medAuditResults").innerHTML=medAuditTable(q);$("medNerveResults").innerHTML=medNerveTable(q);$("medNerveCanonIIIResults").innerHTML=medNerveCanonIIITable(q);$("medNerveParacelsusResults").innerHTML=medNerveParacelsusTable(q);$("medCirculationResults").innerHTML=medCirculationTable(q);$("medCanonResults").innerHTML=table(["Organ / doku","Isı niteliği","Nem niteliği","Kaynak"],medInterpret52.canonOrgans().rows.filter(r=>r[0].toLocaleLowerCase("tr").includes(q)).map(r=>r.map(esc)));};
+    $("medGroupsApply").onclick=()=>{try{localStorage.setItem("anMedVisible",JSON.stringify(medGroups.map((_,i)=>$("medGroup"+i).checked)));}catch(_){$("medStatus").textContent="Seçim kaydedilemedi.";return;}study();};
+    const saveMed=v=>{anSessionMedGeometry={...v};study();};
+    $("medApply").onclick=()=>{const aspect=$("medAspectOrb").valueAsNumber,midpoint=$("medMidOrb").valueAsNumber;if(!medValid(aspect)||!medValid(midpoint)){$("medStatus").textContent="0 ile 5 arasında geçerli bir değer girin.";return;}saveMed({aspect,midpoint});};
+    $("medReset").onclick=()=>saveMed(medDefaults);
+    $("medReportExport").onclick=()=>{
+      const copy=$("out").cloneNode(true);
+      copy.querySelectorAll("[data-med-panel]").forEach(el=>{el.hidden=false;el.style.display="";});
+      copy.querySelectorAll("button,input,select,textarea").forEach(el=>el.remove());
+      const report='<!doctype html><html lang="tr"><meta charset="utf-8"><title>Astro Nova Pro · Tarihsel çalışma</title><style>body{font:16px system-ui;max-width:1000px;margin:32px auto;padding:16px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:8px;text-align:left}.note{padding:12px;background:#eee}h2,h3{margin-top:24px}</style><h1>Astro Nova Pro · Medikal astroloji</h1><p>Motor: '+esc(eng[E2]||"Belirsiz")+' · Rapor oluşturma: '+esc(new Date().toISOString())+'</p>'+copy.innerHTML+'</html>';
+      download("AstroNovaPro-medikal-tarihsel-rapor.html",report,"text/html;charset=utf-8");
+    };workBindings();return;
+  }
   if(page===74){html("out",head("Nihai kaynaklar")+sourceRegistryPanel());workBindings();$("out").onchange=null;$("out").onkeydown=null;return;}
   let afBind;
   let t2 = page, A2 = L(chartDisplayTimeFilter(charts[0][E2],p.birthTimeStatus)), B = L(charts[1][E2]), [J, T] = dates, asc = A2[29], F = birthTimeStatus(p.birthTimeStatus)==="Bilinmiyor"?null:lotSect(J,E2,+p.lon,+p.lat), day = F===1, ten = range(10), seven = range(7), all = range(17), N = names.slice(), X = A2.slice(), s2 = "", year = +p.transit.slice(-4), jan = (y) => Date.UTC(y, 0, 1) / 864e5 + 24405875e-1, op = (d) => pos(mod2(d)), dign = ["Yönetim", "Yücelim", "Üçlü", "Sınır", "Yüz"], combine = (a2, b, c) => mod2(a2 + b - c);
@@ -2921,6 +3583,8 @@ function showDial(i2 = 0) {
 }
 var shortcut = document.createElement("button");
 shortcut.id = "uranav";
+shortcut.hidden = true;
+shortcut.style.display = "none";
 shortcut.innerHTML = icon("clock") + " Uranyen";
 $("nav").append(shortcut);
 shortcut.onclick = () => showDial(cfg.dial || 0);

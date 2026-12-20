@@ -1,0 +1,12 @@
+const a=require('node:assert/strict'),{compareMethods:f}=require('../src/astrology/temperament-interpretation');
+const d=(method,h=-10,m=-50,classification='Sevdavî')=>({method,status:'provisional',balance:{heat:h,moisture:m},mathematicalClass:classification});
+a.match(f(['A','B','C'].map(x=>d(x))).text,/Üç yöntemde/);
+a.match(f([d('A'),d('B'),d('C',10,-50,'Safravî')]).text,/İki yöntemde/);
+a.match(f([d('A'),d('B',10,-50,'Safravî'),d('C',10,50,'Demevî')]).text,/farklı sınıflar/);
+a.match(f([d('A'),d('B',10,-50,'Safravî'),d('C')]).pairs[0].text,/Isı: karşıt yön; nem: aynı yön/);
+a.match(f([d('A'),d('B',0,-50,'Kuru'),d('C')]).pairs[0].text,/bir eksen eşit/);
+a.match(f([d('A'),d('B')]).text,/yeterli veri yok/);
+a.equal(f([d('A'),d('B'),{...d('C'),status:'unavailable'}]).rows[2].valid,false);
+a.equal(f([d('A'),d('B'),d('C',null)]).rows[2].valid,false);
+a.equal(f([d('A'),d('B'),d('C')]).rows[0].status,'provisional');
+console.log('MED52G: 9 assertions passed');

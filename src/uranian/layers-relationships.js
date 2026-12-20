@@ -23,8 +23,8 @@ function uranianExtraPoints(j,engine) {
 function uranianCrossPictures(A,B,labels,d,orb,options={}) {
   if(![22.5,45,90,360].includes(d)||!Number.isFinite(orb)||orb<0) return [];
   const valid=x=>Number.isFinite(x)&&x>=0&&x<360;
-  const norm=(x,m=360)=>((x%m)+m)%m;
-  const gap=(x,y)=>Math.abs(norm(x-y+d/2,d)-d/2);
+  const norm=uNorm;
+  const gap=(x,y)=>Math.abs(uGap(x,y,d));
   const ids=[0,1,2,3,4,5,6,7,8,9,10,29,30,...(options.asteroids?[11,12,13,14,15,16]:[])];
   const points=(v,p)=>ids.filter(i=>valid(v?.[i])).map(i=>({n:p+' · '+labels[i],x:v[i]}));
   const extras=(v,p)=>(v||[]).filter(o=>o&&typeof o.n==='string'&&valid(o.x)).map(o=>({n:p+' · '+o.n,x:o.x}));
@@ -66,8 +66,8 @@ function uranianCrossTable(A,B,labels,d,orb,options={}) {
   return '<details><summary>Kişiler arası Uranyen resimler ('+(r.total??r.length)+')</summary><small>Kadran '+d+'° · açısal orb '+orb+'° · ilk 250 sonuç. Orb, katlanmış boylamlar arasındaki farktır; iki orta noktanın toplam farkı ile aynı birim değildir. A ve B ayrı natal haritalardır. Gezegenler, düğüm, ASC ve MC; Uranyen ekranında seçili asteroidler ve açık ise varsayımsal göstergeler. Eksik konumlar atlanır; ortak bileşenli eşitlikler hariç.</small>'+table(['Tür','Sol taraf','Sağ taraf','Sol boylam','Sağ boylam','Eksen','Orb'],r.slice(0,250).map(x=>[x.type,esc(x.left),esc(x.right),x.a.toFixed(6),x.b.toFixed(6),x.axis,x.orb.toFixed(6)]))+'</details>';
 }
 function relationshipAxisKind(a,b,d){
- const norm=(x,m)=>((x%m)+m)%m;
- const residual=norm(b-a+d/2,d)-d/2;
+ const norm=uNorm;
+ const residual=uGap(b,a,d);
  const axis=norm(b-a-residual,360);
  return Math.min(axis,360-axis)<1e-8?'Doğrudan':Math.abs(axis-180)<1e-8?'Karşı eksen':'Dolaylı '+axis.toFixed(1)+'°';
 }
@@ -80,7 +80,7 @@ function relationshipUranianTable(A,B,J,K,engine){
 }
 function uranianAries(j,engine) {
   if(!sid()) return 0;
-  try {const flag=engine?4:2,a=sw.swe_get_ayanamsa_ex_checked_ut(j,flag);return (a.flags&7)===flag&&Number.isFinite(a.value)?((360-a.value)%360+360)%360:null;}catch{return null;}
+  try {const flag=engine?4:2,a=sw.swe_get_ayanamsa_ex_checked_ut(j,flag);return (a.flags&7)===flag&&Number.isFinite(a.value)?uNorm(-a.value,360):null;}catch{return null;}
 }
 function uranianPersonalPoints(natal, transit, ariesNatal=0, ariesTransit=0) {
   const valid = x => Number.isFinite(x) && x >= 0 && x < 360 ? x : null;
