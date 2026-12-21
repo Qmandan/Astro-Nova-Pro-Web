@@ -30,9 +30,12 @@ const server=http.createServer((req,res)=>{
    await legacy.locator('#wheel svg').waitFor({state:'attached',timeout:120000});
    await legacy.waitForFunction(()=>{const b=document.getElementById('save');return b&&!b.disabled&&typeof b.onclick==='function'},null,{timeout:120000});
    await legacy.locator('#save').evaluate(el=>el.click());
-   await legacy.locator('#modal #ok').waitFor({state:'attached',timeout:60000}).catch(async e=>{console.error('Legacy save diagnostics:',await legacy.evaluate(()=>({title:document.title,modal:document.getElementById('modal')?.innerText,body:document.body.innerText.slice(0,1800)})));throw e});
-   await legacy.locator('#modal input').fill('Eski sürüm geçiş kaydı');
-   await legacy.locator('#modal #ok').click();
+   // R48 overrides the original #ok handler with the DL06C person editor.
+   await legacy.locator('#dl06cEdit_name').waitFor({state:'visible',timeout:60000});
+   for(const [key,value] of Object.entries({name:'Eski sürüm geçiş kaydı',date:'01.01.2000',time:'12:00:00',place:'Greenwich',lat:'51.483333',lon:'0',zone:'+00:00',notes:'R48 migration note'}))await legacy.locator('#dl06cEdit_'+key).fill(value);
+   await legacy.locator('#dl06cEdit_birthTimeStatus').selectOption('Biliniyor');
+   await legacy.locator('#dl06cEditSave').click();
+   await legacy.waitForFunction(()=>JSON.parse(localStorage.anCases||'[]').some(r=>r.name==='Eski sürüm geçiş kaydı'),null,{timeout:30000}).catch(async e=>{console.error('Legacy editor status:',await legacy.locator('#dl06cEditStatus').textContent().catch(()=>''));throw e});
    const before=await legacy.evaluate(()=>JSON.parse(localStorage.anCases||'[]'));
    assert.ok(before.some(r=>r.name==='Eski sürüm geçiş kaydı'),'original save failed');
    await legacy.close();
