@@ -18051,12 +18051,14 @@ const dl06cP4NativeShow=show;
 show=function(title,body){$("modal").oncancel=null;$("modal").classList.remove("dl06c-people","dl06c-catalog");return dl06cP4NativeShow(title,body);};
 $("modal").addEventListener("close",()=>{if(!$("modal").open){$("modal").oncancel=null;$("modal").classList.remove("dl06c-people");}});
 const peopleGroup=dl06cP2Catalog.find(g=>g[0]==="Kişiler");
-peopleGroup[1]=[dl06cP2Native("people","Kişi Kütüphanesi","People Saved Charts"),dl06cP2Native("person-transfer","Kişi içe/dışa aktar","Import Export Backup Solar Fire"),dl06cP2Native("saved-analysis","Kayıtlı analizler","Saved analyses"),...peopleGroup[1].filter(v=>v.id||v.key==="native:history")];
+peopleGroup[1]=[dl06cP2Native("people","Kişi Kütüphanesi","People Saved Charts"),dl06cP2Native("person-new","Yeni Kişi","New Person"),dl06cP2Native("person-groups","Gruplar","People Groups"),dl06cP2Native("person-transfer","Kişi içe/dışa aktar","Import Export Backup Solar Fire"),dl06cP2Native("saved-analysis","Kayıtlı analizler","Saved analyses"),...peopleGroup[1].filter(v=>v.id||v.key==="native:history")];
 const settingsGroup=dl06cP2Catalog.find(g=>g[0]==="Ayarlar");
 settingsGroup[1]=[...Object.entries(dl06cP4SettingsGroups).map(([k,v])=>dl06cP2Native("p4-settings-"+k,v.title,({engine:"Calculation Engine",zodiac:"Zodiac Ayanamsa",houses:"House Systems",calculation:"Calculation Preferences Node"})[k])),dl06cP2Native("p4-orbs","Orb Ayarları","Orbs"),dl06cP2Native("appearance","Uygulama Görünümü","Appearance theme")];
 dl06cP2Activate=function(item){
  if(!item)return;const key=item.key;
  if(key==="native:people")return dl06cP4OpenPeople();
+ if(key==="native:person-new"){dl06cP4Target=dl06cP3ActivePerson;return dl06cP4EditPerson();}
+ if(key==="native:person-groups")return dl06cP4OpenGroups();
  if(key==="native:person-transfer")return dl06cP4Transfer();
  if(key==="native:saved-analysis"){
   const list=cases.filter(r=>r.studio);
