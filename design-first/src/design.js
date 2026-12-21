@@ -136,7 +136,7 @@ function prioritizeDial(root){
  const wheel=root.querySelector('.dialViewport')?.closest('.twocol');if(!wheel)return;
  const parent=wheel.parentElement;if(parent.dataset.dialLayout)return;parent.dataset.dialLayout='1';
  const settings=el('details',null,'anpDialSettings'),summary=el('summary','Kadran ayarları ve analizler');
- settings.append(summary);
+ settings.append(summary);settings.open=[...parent.querySelectorAll('details[open]')].some(d=>!wheel.contains(d));
  const before=[...parent.childNodes].slice(0,[...parent.childNodes].indexOf(wheel));
  for(const node of before){if(node.nodeType===1&&node.classList.contains('northInfo'))continue;settings.append(node)}
  wheel.after(settings);
