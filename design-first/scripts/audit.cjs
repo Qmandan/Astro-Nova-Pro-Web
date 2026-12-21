@@ -43,9 +43,26 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
   // Remaining native pages are deliberate home/secondary destinations.
   const coverage=[...new Set([...seen,1,2,3,4,5,10,12,19,20,45,59,60,68])].sort((a,b)=>a-b);
   assert.deepEqual(coverage,Array.from({length:75},(_,i)=>i+1));
+  // Stage 7.4: execute every native destination, including the 13 previously
+  // counted by declared entry path rather than by the catalog traversal.
+  const executed=[];
+  for(const id of coverage){
+   const result=await page.evaluate(id=>{
+    const w=document.querySelector('#nativeRuntime').contentWindow,api=w.AstroNative;
+    api.openPage(id);
+    const out=w.document.getElementById('out');
+    return {page:api.screen().page,title:api.titles()[id-1],length:out.textContent.trim().length,tables:out.querySelectorAll('table').length,charts:out.querySelectorAll('svg').length};
+   },id);
+   assert.equal(result.page,id,'native destination '+id);
+   assert.ok(result.length>0||result.charts>0,'empty native destination '+id);
+   executed.push(result);
+   await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.home());
+  }
+  assert.equal(executed.length,75);
+  console.log('PASS all 75 native destinations executed independently of catalog mapping');
   assert.deepEqual(errors,[],'uncaught JS errors');
   console.log('PASS catalog navigation: '+opened.length+' approved tiles, all 75 native pages have an entry path');
   if(partial.length)console.log('Native calculations requiring input/conditions during navigation: '+JSON.stringify(partial));
-  fs.writeFileSync('design-preview-menu-audit.json',JSON.stringify({tiles:opened,nativePages:coverage,conditionalNativeResults:partial},null,2));
+  fs.writeFileSync('design-preview-menu-audit.json',JSON.stringify({tiles:opened,nativePages:coverage,conditionalNativeResults:partial,executedNativePages:executed},null,2));
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exit(1)});
