@@ -26,6 +26,42 @@ const touchDistance=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.to
 chart.addEventListener('touchstart',e=>{if(!apiReady)return;if(e.touches.length===2){e.preventDefault();drag=null;pinch={distance:touchDistance(e),zoom:api().chartZoom()};ignoreChartClick=Date.now()+500;}else if(e.touches.length===1&&api().chartZoom()>1){drag={x:e.touches[0].clientX,y:e.touches[0].clientY,px:panX,py:panY}}},{passive:false});
 chart.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();pinchValue=pinch.zoom*touchDistance(e)/Math.max(1,pinch.distance);ignoreChartClick=Date.now()+500;if(!pinchFrame)pinchFrame=requestAnimationFrame(()=>{pinchFrame=0;changeZoom(pinchValue)})}else if(drag&&e.touches.length===1){const dx=e.touches[0].clientX-drag.x,dy=e.touches[0].clientY-drag.y;if(Math.hypot(dx,dy)<4)return;e.preventDefault();panX=drag.px+dx;panY=drag.py+dy;applyPan();ignoreChartClick=Date.now()+500}},{passive:false});
 for(const type of ['touchend','touchcancel'])chart.addEventListener(type,e=>{if(e.touches.length<2)pinch=null;drag=null});
+
+function dateTimeKind(input){
+ if(!(input instanceof HTMLInputElement)||!['text','tel','search',''].includes(input.type))return '';
+ const hint=[input.name,input.id,input.placeholder,input.getAttribute('aria-label')||''].join(' ').toLowerCase();
+ if(/offset|zone|utc|saat dilimi|orb|duration|step/.test(hint))return '';
+ if(/gg[./-]aa|dd[./-]mm|date|tarih/.test(hint))return 'date';
+ if(/ss:dd|hh:mm|(?:^|[\s_-])(?:time|tt|saat)(?:$|[\s_-])/.test(hint))return 'time';
+ return '';
+}
+function normalizeDateTime(value,kind){
+ const v=value.trim();let a;
+ if(kind==='date'){
+  a=/^(\d{2})(\d{2})(\d{4})$/.exec(v)||/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(v);
+  if(!a)return null;
+  const [,d,m,y]=a,day=+d,month=+m,year=+y,leap=year%4===0&&(year%100!==0||year%400===0);
+  if(month<1||month>12||day<1||day>[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1])return null;
+  return d.padStart(2,'0')+'.'+m.padStart(2,'0')+'.'+y;
+ }
+ a=/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(v)||/^(\d{1,2})(\d{2})(\d{2})?$/.exec(v);
+ if(!a||+a[1]>23||+a[2]>59||+(a[3]||0)>59)return null;
+ return a[1].padStart(2,'0')+':'+a[2]+':'+(a[3]||'00');
+}
+function formatDateTimeField(input,validate=true){
+ const kind=dateTimeKind(input);if(!kind)return true;
+ if(!input.value.trim()){input.setCustomValidity('');return true}
+ const normalized=normalizeDateTime(input.value,kind);
+ input.setCustomValidity(normalized!==null||!validate?'':kind==='date'?'Geçerli tarih girin (GG.AA.YYYY).':'Geçerli saat girin (SS:DD:SS).');
+ if(normalized!==null)input.value=normalized;
+ return normalized!==null;
+}
+document.addEventListener('focusin',e=>{if(dateTimeKind(e.target))e.target.inputMode='numeric'},true);
+document.addEventListener('input',e=>{if(dateTimeKind(e.target))e.target.setCustomValidity('')},true);
+document.addEventListener('change',e=>{formatDateTimeField(e.target)},true);
+document.addEventListener('focusout',e=>{const t=e.target;if(!dateTimeKind(t))return;const old=t.value;if(formatDateTimeField(t)&&old!==t.value)t.dispatchEvent(new Event('change',{bubbles:true}));},true);
+document.addEventListener('submit',e=>{for(const t of e.target.querySelectorAll('input'))if(!formatDateTimeField(t)){e.preventDefault();e.stopImmediatePropagation();t.reportValidity();return}},true);
+
 function currentTransit(){const now=new Date(),state=api().state(),zone=state.zone||Intl.DateTimeFormat().resolvedOptions().timeZone;const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));const date=parts.day+'.'+parts.month+'.'+parts.year,time=parts.hour+':'+parts.minute+':'+parts.second;const local=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second),mins=Math.round((local-now.getTime())/60000),abs=Math.abs(mins),offset=(mins<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');return {date,time,offset}}
 function transitForm(onApplied){
  const state=api().state(),form=el('form',null,'workForm'), inputs={};
