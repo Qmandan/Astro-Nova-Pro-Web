@@ -20,6 +20,10 @@ self.addEventListener('install', event => {
     } catch (err) { await caches.delete(cacheName); throw err; }
   })());
 });
+self.addEventListener('message', event => {
+  if(event.data?.type !== 'ANP_ACTIVATE_UPDATE') return;
+  event.waitUntil(self.skipWaiting());
+});
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     // Scope-specific cleanup only. Never remove another preview or legacy PWA cache.
