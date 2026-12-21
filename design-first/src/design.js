@@ -21,7 +21,7 @@ function transitForm(onApplied){
  const apply=el('button','Hesapla','workApply');apply.type='submit';form.append(apply);
  const offsetChoices=()=>{if(!state.zone)return;try{const a=api().offsets(inputs.date.value,inputs.time.value,state.zone);if(a.length===1)inputs.offset.value=a[0];notice.textContent=a.length===1?state.zone+' · UTC'+a[0]:a.length?'Çakışan saat · '+a.join(' veya '):'Atlanan yerel saat. Başka saat seçin.';apply.disabled=!a.length}catch{notice.textContent='Geçerli tarih ve saat girin.';apply.disabled=true;return}};
  inputs.date.onchange=inputs.time.onchange=offsetChoices;
- form.onsubmit=e=>{e.preventDefault();safe(()=>{api().transit({date:inputs.date.value,time:inputs.time.value,offset:inputs.offset.value});activeSlot();onApplied?.();refreshChart();renderAnalysis();})};
+ form.onsubmit=e=>{e.preventDefault();safe(()=>{if(currentPage===-1){api().closeStation();stationPending=true;}api().transit({date:inputs.date.value,time:inputs.time.value,offset:inputs.offset.value});activeSlot();onApplied?.();refreshChart();renderAnalysis();})};
  return form;
 }
 function renderChartControls(){
@@ -74,7 +74,7 @@ function closeStudio(){if($('moduleStudio').open)$('moduleStudio').close();if(ap
 $('studioYBack').onclick=()=>{closeStudio();showCatalog(exactGroup)};$('studioYChart').onclick=()=>{closeStudio();home()};$('moduleStudio').addEventListener('cancel',closeStudio);
 const timedPages=new Set([17,18,19,20,21,22,23,24,25,38,39,47,48,52,54,55,56,61,62,63,64,65,66,67,69,71]);
 const uranianFocus={'Orta Noktalar':'uFocusTree','Gezegen Resimleri':'pictures','Asteroitler':'uAstPick','Hipotetik Gezegenler':'urange','Katmanlar':'dialView','Uranyen Kesin Temaslar':'exact'};
-let firstStudioFocus='',lastStudyToolbar='';
+let firstStudioFocus='',lastStudyToolbar='',stationPending=true;
 function jumpUranian(target){
  const body=$('studioYBody');let node;
  if(target==='exact'){node=[...body.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent.includes('Kesin transit temasları · ayarlar'));}
@@ -91,11 +91,23 @@ function renderStudyToolbar(force=false){
   const row=el('div',null,'tabs');for(const n of [360,90,45,22.5]){const b=button(n+'°',()=>safe(()=>{api().dial(n);renderStudio();renderStudyToolbar(true)}));b.dataset.dialScale=n;b.classList.toggle('active',state.dial===n);row.append(b)}tools.append(row)
  }
  if(timedPages.has(currentPage)||currentPage===-1){const d=el('details');d.id='studioTransitDetails';d.append(el('summary','Hedef / transit · '+p.transit+' '+p.tt+' UTC'+p.tz),transitForm(()=>{renderStudyToolbar(true);renderStudio()}));tools.append(d)}
+ if(currentPage===-1){
+  const f=el('form',null,'workForm'),duration=el('select'),step=el('select'),durationLabel=el('label','Tarama süresi'),stepLabel=el('label','Tarama adımı');
+  duration.id='stationDuration';step.id='stationStep';
+  for(const v of [7,30,90,180,365]){const o=el('option',v+' gün');o.value=v;duration.append(o)}
+  for(const [v,n] of [[8,'3 saat'],[24,'1 saat'],[48,'30 dakika'],[96,'15 dakika']]){const o=el('option',n);o.value=v;step.append(o)}
+  durationLabel.append(duration);stepLabel.append(step);f.append(durationLabel,stepLabel);
+  const run=el('button','Durağanlıkları Tara','workApply');run.id='stationRun';run.type='submit';f.append(run);
+  f.onsubmit=e=>{e.preventDefault();run.disabled=true;run.textContent='Taranıyor…';$('studioYBody').replaceChildren(el('p','Hassas durağanlık taraması çalışıyor. Seçilen aralığa göre uzun sürebilir.','muted'));stationPending=true;
+    requestAnimationFrame(()=>setTimeout(()=>safe(()=>{try{api().stationScreen(duration.value,step.value);stationPending=false;renderStudio();}finally{run.disabled=false;run.textContent='Durağanlıkları Tara'}}),40));
+  };tools.append(f);
+ }
  if(state.studio&&currentPage!==74&&currentPage!==75){const row=el('div',null,'workToolbar'),label=el('label','Orb (°)'),input=el('input');input.type='number';input.min=0;input.max=15;input.step=.1;input.value=state.orb;input.style.width='75px';label.append(input);row.append(label,button('Orbu uygula',()=>safe(()=>{api().studyOrb(input.value);renderStudio()})));tools.append(row)}
  tools.hidden=!tools.children.length;
 }
 function renderStudio(){
  const state=api().screen();if(currentPage!==-1&&state.studio&&state.page!==currentPage){currentPage=state.page;renderStudyToolbar(true)}
+ if(currentPage===-1&&stationPending){if(!$('studioYBody').textContent.includes('tarama çalışıyor'))$('studioYBody').replaceChildren(el('p','Başlangıç tarihini, süreyi ve tarama adımını seçin.','muted'));return}
  const out=nativeDoc().getElementById(currentPage===-1?'detail':'out');if(!out)return;
  mirror(out,$('studioYBody'));
  if(currentPage===17){const oldScale=$('studioYBody').querySelector('#native-ui-urange');if(oldScale)oldScale.hidden=true;for(const b of $('studioYTools').querySelectorAll('[data-dial-scale]'))b.classList.toggle('active',Number(b.dataset.dialScale)===state.dial);
@@ -111,7 +123,7 @@ function openModule(title){
  if(title==='Transit'){api().choose(1);home();return}
  const prefs={'Hesaplama Motoru':['engine'],'Zodyak ve Ayanamsa':['z'],'Ev Sistemleri':['h'],'Astrolojik Hesaplama Tercihleri':['birthTimeStatus','node'],'Orb Ayarları':[]};
  if(Object.hasOwn(prefs,title))return openPreferences(title,prefs[title]);
- if(title==='Durağanlıklar'){currentModule=title;currentPage=-1;api().stationScreen();$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();if(!$('moduleStudio').open)$('moduleStudio').showModal();return}
+ if(title==='Durağanlıklar'){currentModule=title;currentPage=-1;stationPending=true;api().home();$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();if(!$('moduleStudio').open)$('moduleStudio').showModal();return}
  const pages=routes[title];if(!pages?.length){$('detailTitle').textContent=title;$('detailContent').replaceChildren(el('p','Bu menünün özel bağlantısı henüz tamamlanmadı.'));$('detail').showModal();return}
  currentModule=title;currentPage=pages[0];$('studioYTitle').textContent=title;
  if(title.includes('° Kadran'))api().dial(Number(title.split('°')[0]));
