@@ -257,3 +257,12 @@ body{height:100dvh;min-height:0;max-height:100dvh;overflow:hidden}
 #studioYBody .native-work:has(.dialViewport) .twocol{display:flex;flex-direction:column;gap:8px}
 #studioYBody .native-work:has(.dialViewport) .wheel{width:100%;min-width:0}
 #studioYTools{position:relative;top:auto;flex-shrink:0}
+
+/* Independent aspect matrix scrolling; preserve row and column labels. */
+#studioYBody, #studioYBody .native-work {min-width:0;max-width:100%}
+#studioYBody .aspectMatrixScroll {width:100%;max-width:100%;min-width:0;max-height:min(60dvh,540px);overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;isolation:isolate}
+#studioYBody .aspectMatrixScroll table {width:max-content;min-width:100%;max-width:none;border-collapse:separate;border-spacing:0}
+#studioYBody .aspectMatrixScroll :is(td,th){white-space:nowrap;min-width:3rem}
+#studioYBody .aspectMatrixScroll tr > :first-child {position:sticky;left:0;z-index:2;background:var(--panel,#fff)}
+#studioYBody .aspectMatrixScroll :is(thead tr,tbody tr:first-child) > th {position:sticky;top:0;z-index:3;background:var(--panel,#fff)}
+#studioYBody .aspectMatrixScroll :is(thead tr,tbody tr:first-child) > th:first-child {left:0;z-index:4}
