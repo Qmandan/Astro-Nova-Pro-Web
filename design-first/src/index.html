@@ -19,9 +19,9 @@
    <label>Doğum saati<input name="time" type="text" inputmode="numeric" placeholder="SS:DD:SN" autocomplete="off"><button type="button" id="pickTime">Saat seç</button><input id="nativeTime" type="time" step="1" aria-label="Saat seç" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></label></div>
    <label>Doğum yeri<input name="place" maxlength="150" placeholder="Şehir, ülke" autocomplete="off" required></label><div id="cityResults"></div>
    <div class="person-grid"><label>Enlem (°)<input name="lat" type="number" min="-90" max="90" step="any" required></label><label>Boylam (°)<input name="lon" type="number" min="-180" max="180" step="any" required></label></div>
-   <label>Saat dilimi (IANA)<input name="zone" placeholder="Örn. Europe/Istanbul" required></label>
+   <label>Saat dilimi (IANA)<input name="zone" placeholder="Örn. Europe/Istanbul (isteğe bağlı)"></label>
    <p class="muted small">Şehir seçimi koordinatları ve saat dilimini doldurur. </p>
-   <input type="hidden" name="offset"><div id="zoneInfo" role="status"></div><div id="zoneChoices"></div>
+   <label>Doğum UTC farkı<input name="offset" placeholder="+03:00" required></label><div id="zoneInfo" role="status"></div><div id="zoneChoices"></div>
    <label>Kişi grubu<select name="group"></select></label>
    <label>Kişisel notlar<textarea name="notes" rows="4" maxlength="3000" placeholder="Not ekle"></textarea></label>
    <div class="person-actions"><button id="savePerson" type="submit">Kişiyi Kaydet</button><button id="saveOpenPerson" type="submit">Kaydet ve Haritayı Aç</button><button type="button" id="cancelPerson">Vazgeç</button></div>
