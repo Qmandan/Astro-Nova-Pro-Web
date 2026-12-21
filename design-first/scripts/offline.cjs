@@ -28,9 +28,11 @@ const server=http.createServer((req,res)=>{
    const legacy=await migration.newPage();
    await legacy.goto(url+'index.html',{waitUntil:'domcontentloaded'});
    await legacy.locator('#wheel svg').waitFor({state:'attached',timeout:120000});
+   await legacy.waitForFunction(()=>{const b=document.getElementById('save');return b&&!b.disabled&&typeof b.onclick==='function'},null,{timeout:120000});
    await legacy.locator('#save').evaluate(el=>el.click());
-   await legacy.locator('#ok').waitFor({state:'attached'});
-   await legacy.locator('#ok').evaluate(el=>{el.parentElement.querySelector('input').value='Eski sürüm geçiş kaydı';el.click()});
+   await legacy.locator('#modal #ok').waitFor({state:'attached',timeout:60000}).catch(async e=>{console.error('Legacy save diagnostics:',await legacy.evaluate(()=>({title:document.title,modal:document.getElementById('modal')?.innerText,body:document.body.innerText.slice(0,1800)})));throw e});
+   await legacy.locator('#modal input').fill('Eski sürüm geçiş kaydı');
+   await legacy.locator('#modal #ok').click();
    const before=await legacy.evaluate(()=>JSON.parse(localStorage.anCases||'[]'));
    assert.ok(before.some(r=>r.name==='Eski sürüm geçiş kaydı'),'original save failed');
    await legacy.close();
