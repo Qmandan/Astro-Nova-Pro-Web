@@ -13,12 +13,13 @@ compactHeader();
 function setTheme(mode,persist=true){document.body.classList.toggle('light',mode==='light');$('theme').textContent=mode==='light'?'☾':'☀';if(persist)try{localStorage.setItem('anDesignTheme',mode)}catch{}}
 try{setTheme(localStorage.getItem('anDesignTheme')==='light'?'light':'dark')}catch{}
 $('theme').onclick=()=>setTheme(document.body.classList.contains('light')?'dark':'light');
-function status(){const s=api().state();$('screenTitle').textContent=({0:'Doğum Haritası',1:'Transit',2:'Çift Harita',4:'Üçlü Harita'})[s.mode]||'Harita';$('personInfoOpen').textContent=(s.name&&s.name!=='Adsız kişi'?s.name:'Kişi '+selected);$('personInfoDetails').textContent=[s.p.date,s.p.time,s.p.place,'UTC'+s.p.zone].join(' · ');$('personA').classList.toggle('active',selected==='A');$('personB').classList.toggle('active',selected==='B')}
+function status(s=api().state()){$('screenTitle').textContent=({0:'Doğum Haritası',1:'Transit',2:'Çift Harita',4:'Üçlü Harita'})[s.mode]||'Harita';$('personInfoOpen').textContent=(s.name&&s.name!=='Adsız kişi'?s.name:'Kişi '+selected);$('personInfoDetails').textContent=[s.p.date,s.p.time,s.p.place,'UTC'+s.p.zone].join(' · ');$('personA').classList.toggle('active',selected==='A');$('personB').classList.toggle('active',selected==='B')}
 let lastChartControls="";
 let chartMarkup='',ignoreChartClick=0;
 function showPointInfo(index,overlay=false){safe(()=>{if(overlay)api().inspectOverlay(index);else api().inspect(index);refreshChart();const doc=nativeDoc();if(doc.getElementById('modal').open||doc.getElementById('minorCard').open){syncModal();return}const info=api().inspector();const d=detailForm('Gösterge bilgisi');mirror(info,d,'point-info');const root=d.querySelector('#native-ui-inspector');if(root)root.hidden=false})}
-function refreshChart(){if(!apiReady)return;const svg=nativeDoc().querySelector('#wheel svg');if(!svg)return;const markup=svg.outerHTML;if(chartMarkup!==markup||!chart.querySelector('svg')){chartMarkup=markup;const copy=svg.cloneNode(true);chart.replaceChildren(copy);copy.addEventListener('click',e=>{if(Date.now()<ignoreChartClick)return;const p=e.target.closest('[data-i],[data-overlay]');if(!p)return;const k=p.getAttribute('data-i');if(k!==null&&/^\d+$/.test(k))showPointInfo(+k);else if(p.hasAttribute('data-overlay'))showPointInfo(+p.getAttribute('data-overlay'),true)})}applyPan();status();renderChartControls();const z=visualZoom;$('zoomOut').disabled=z<=.7;$('zoomIn').disabled=z>=5;$('zoomReset').disabled=z===1}
-let visualZoom=1;function changeZoom(value){safe(()=>{visualZoom=Math.max(.7,Math.min(5,value));if(visualZoom<=1){panX=0;panY=0}refreshChart()})}
+function refreshChart(){if(!apiReady)return;const svg=nativeDoc().querySelector('#wheel svg');if(!svg)return;const markup=svg.outerHTML;if(chartMarkup!==markup||!chart.querySelector('svg')){chartMarkup=markup;const copy=svg.cloneNode(true);chart.replaceChildren(copy);copy.addEventListener('click',e=>{if(Date.now()<ignoreChartClick)return;const p=e.target.closest('[data-i],[data-overlay]');if(!p)return;const k=p.getAttribute('data-i');if(k!==null&&/^\d+$/.test(k))showPointInfo(+k);else if(p.hasAttribute('data-overlay'))showPointInfo(+p.getAttribute('data-overlay'),true)})}applyPan();const state=api().state();status(state);renderChartControls(state);updateZoomButtons()}
+function updateZoomButtons(){const z=visualZoom;$('zoomOut').disabled=z<=.7;$('zoomIn').disabled=z>=5;$('zoomReset').disabled=z===1}
+let visualZoom=1;function changeZoom(value){safe(()=>{visualZoom=Math.max(.7,Math.min(5,value));if(visualZoom<=1){panX=0;panY=0}applyPan();updateZoomButtons()})}
 $('zoomOut').onclick=()=>changeZoom(visualZoom-.25);$('zoomIn').onclick=()=>changeZoom(visualZoom+.25);$('zoomReset').onclick=()=>changeZoom(1);
 let pinch=null,pinchFrame=0,pinchValue=1,drag=null,panX=0,panY=0;
 function applyPan(){const svg=chart.querySelector('svg');if(!svg)return;const z=visualZoom,limitX=chart.clientWidth*Math.max(0,z-1)/2,limitY=chart.clientHeight*Math.max(0,z-1)/2;panX=Math.max(-limitX,Math.min(limitX,panX));panY=Math.max(-limitY,Math.min(limitY,panY));chart.dataset.zoom=String(z);if(z===1&&!panX&&!panY){const original=nativeDoc().querySelector('#wheel svg');const style=original?.getAttribute('style');if(style==null)svg.removeAttribute('style');else if(svg.getAttribute('style')!==style)svg.setAttribute('style',style);return}if(z!==1)svg.style.scale=String(z);else svg.style.removeProperty('scale');if(panX||panY)svg.style.translate=panX+'px '+panY+'px';else{svg.style.removeProperty('translate');if(!svg.getAttribute('style'))svg.removeAttribute('style')}}
@@ -73,8 +74,8 @@ function transitForm(onApplied){
  form.onsubmit=e=>{e.preventDefault();safe(()=>{if(currentPage===-1){api().closeStation();stationPending=true;}if(currentPage===-3||currentPage===-4){api().closeDetailScreen();contactPending=true;}api().transit({date:inputs.date.value,time:inputs.time.value,offset:inputs.offset.value});activeSlot();onApplied?.();refreshChart();renderAnalysis();})};
  return form;
 }
-function renderChartControls(){
- const holder=$('chartWorkControls'),state=api().state(),r=api().rings();
+function renderChartControls(state=api().state()){
+ const holder=$('chartWorkControls'),r=api().rings();
  const key=JSON.stringify([state.mode,state.p.transit,state.p.tt,state.p.tz,state.zone,r]);
  if(key===lastChartControls)return;lastChartControls=key;holder.replaceChildren();holder.hidden=state.mode===0;if(holder.hidden)return;
  const dates=el('details');dates.id='chartTransitDetails';dates.open=state.mode===1;dates.append(el('summary','Transit tarihi · '+state.p.transit+' '+state.p.tt+' UTC'+state.p.tz),transitForm(()=>{lastChartControls='';renderChartControls()}));holder.append(dates);
@@ -156,13 +157,15 @@ function repairDial(svg){
 function setupDialViewport(svg){
  if(svg.closest('.dialViewport'))return;
  const host=el('div',null,'dialViewport');svg.before(host);host.append(svg);
- let z=1,x=0,y=0,start=null,drag=null;
+ let z=1,x=0,y=0,start=null,drag=null,paint=0;
+ const flush=()=>{if(paint){cancelAnimationFrame(paint);paint=0}if(host.isConnected)apply()};
+ const schedule=()=>{if(!paint)paint=requestAnimationFrame(()=>{paint=0;if(host.isConnected)apply()})};
  const apply=()=>{const lim=host.clientWidth*Math.max(0,z-1)/2;x=Math.max(-lim,Math.min(lim,x));y=Math.max(-lim,Math.min(lim,y));svg.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';host.dataset.zoom=String(z)};
  const zoom=v=>{z=Math.max(.7,Math.min(5,v));if(z<=1)x=y=0;apply()};
  const bar=el('div',null,'tabs');for(const [label,fn] of [['−',()=>zoom(z-.25)],['Sığdır',()=>zoom(1)],['+',()=>zoom(z+.25)]]){const b=button(label,fn);b.type='button';bar.append(b)}host.after(bar);
  host.addEventListener('touchstart',e=>{if(e.touches.length===2){e.preventDefault();drag=null;start={d:touchDistance(e),z}}else if(e.touches.length===1&&z>1)drag={x:e.touches[0].clientX,y:e.touches[0].clientY,px:x,py:y}},{passive:false});
- host.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();zoom(start.z*touchDistance(e)/Math.max(1,start.d))}else if(drag&&e.touches.length===1){e.preventDefault();x=drag.px+e.touches[0].clientX-drag.x;y=drag.py+e.touches[0].clientY-drag.y;apply()}},{passive:false});
- for(const type of ['touchend','touchcancel'])host.addEventListener(type,()=>{start=drag=null});apply();
+ host.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();z=Math.max(.7,Math.min(5,start.z*touchDistance(e)/Math.max(1,start.d)));if(z<=1)x=y=0;schedule()}else if(drag&&e.touches.length===1){e.preventDefault();x=drag.px+e.touches[0].clientX-drag.x;y=drag.py+e.touches[0].clientY-drag.y;schedule()}},{passive:false});
+ for(const type of ['touchend','touchcancel'])host.addEventListener(type,()=>{flush();start=drag=null});apply();
 }
 
 
@@ -246,7 +249,7 @@ function mirrorForms(e){
  const src=mirrorMap.get(e.target);if(!src)return;const win=frame.contentWindow;
  if(e.type==='input'||e.type==='change'){if(e.target.type==='file'){try{const files=new win.DataTransfer();for(const f of e.target.files)files.items.add(f);src.files=files.files}catch(err){fail(err);return}}else {src.value=e.target.value;if('checked'in src)src.checked=e.target.checked}src.dispatchEvent(new win.Event(e.type,{bubbles:true,cancelable:true}));}
  else if(e.type==='click'){
-  if(e.target.closest('summary')){const summary=e.target.closest('summary'),nativeSummary=mirrorMap.get(summary);if(nativeSummary){e.preventDefault();nativeSummary.click();setTimeout(syncNative,30)}return}
+  if(e.target.closest('summary')){const summary=e.target.closest('summary'),nativeSummary=mirrorMap.get(summary);if(nativeSummary){e.preventDefault();nativeSummary.click();scheduleNativeSync(30)}return}
   const anchor=e.target.closest('a[href]');if(anchor){const original=mirrorMap.get(anchor);if(original&&/^https?:$/i.test(original.protocol)){anchor.href=original.href;anchor.target='_blank';anchor.rel='noopener noreferrer';return}}
   if(e.target.matches('input,select,textarea,label,option'))return;
   e.preventDefault();src.dispatchEvent(new win.MouseEvent('click',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));
@@ -257,7 +260,7 @@ function mirrorForms(e){
  // immediate native result before the next keystroke/selection; the cached
  // mirror prevents duplicate rebuilds for unchanged form trees.
  if((e.type==='input'||e.type==='change')&&[11,75].includes(currentPage)&&$('moduleStudio').open)renderStudio();
- else if(e.type!=='input')setTimeout(syncNative,0)
+ else if(e.type!=='input')scheduleNativeSync()
 }
 for(const id of ['studioYBody','detailContent','analysisRows','settingsRows','personForm'])for(const evt of ['input','change','click','submit','keydown'])$(id).addEventListener(evt,mirrorForms);
 function syncModal(){const doc=nativeDoc(),m=doc.getElementById('modal'),minor=doc.getElementById('minorCard');const active=minor.open?minor:m.open?m:null;if(active){$('detail').dataset.nativeModal='1';$('detailTitle').textContent=active.querySelector('h3,h2')?.textContent||'Bilgi';mirror(active,$('detailContent'));const mirrored=$('detailContent').querySelector('dialog');if(mirrored){mirrored.removeAttribute('id');mirrored.setAttribute('open','');mirrored.style.cssText='position:static;display:block;width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent;color:inherit;max-height:none';}if(!$('detail').open)$('detail').showModal();}else if($('detail').open&&$('detail').dataset.nativeModal){delete $('detail').dataset.nativeModal;$('detail').close()}}
@@ -599,10 +602,12 @@ function renderTechnical(d){
 const tabs=['Konumlar','Açılar','Evler','Açı Kalıpları','Harita Şekli','Tablolar'];for(const t of tabs){const b=button(t,()=>safe(()=>{analysis=t;renderAnalysis()}));$('analysisTabs').append(b)}
 function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');[...$('analysisTabs').children].forEach(x=>x.classList.toggle('active',x.textContent===analysis));
  // Keep technical rows and folds mounted during unchanged native observer refreshes.
- if(analysis==='Tablolar'){renderTechnical(d);return}
+ if(analysis==='Tablolar'){delete d.dataset.positionSignature;renderTechnical(d);return}
+ const singlePositions=analysis==='Konumlar'&&!api().rings();
+ let rows=null;if(singlePositions){const g=nativeDoc().getElementById('groups');if(g.children[0]&&!g.children[0].classList.contains('on'))g.children[0].click();rows=api().chartData();const signature=JSON.stringify(rows);if(d.dataset.positionSignature===signature&&d.querySelector('.resultRow'))return;d.dataset.positionSignature=signature;}else delete d.dataset.positionSignature;
  if(!['Açı Kalıpları','Harita Şekli'].includes(analysis)||!d.querySelector('.r40Body'))d.replaceChildren();
- if(analysis==='Konumlar'&&api().rings()){mirror(nativeDoc().getElementById('positions'),d);return}
- if(analysis==='Konumlar'){const g=nativeDoc().getElementById('groups');if(g.children[0]&&!g.children[0].classList.contains('on'))g.children[0].click();for(const p of api().chartData()){const row=el('div',null,'resultRow'),pos=el('span');pos.append(document.createTextNode(p.glyph+' '+p.name+' · '));const val=el('span');val.innerHTML=p.position;pos.append(val);const info=button('ⓘ',()=>showPointInfo(p.index));info.setAttribute('aria-label',p.name+' bilgisi');const c=el('input');c.type='checkbox';c.checked=p.checked;c.onchange=()=>{api().layer('hide'+p.index,c.checked);refreshChart()};row.append(pos,info,c);d.append(row)}}
+ if(analysis==='Konumlar'&&!singlePositions){mirror(nativeDoc().getElementById('positions'),d);return}
+ if(singlePositions){for(const p of rows){const row=el('div',null,'resultRow'),pos=el('span');pos.append(document.createTextNode(p.glyph+' '+p.name+' · '));const val=el('span');val.innerHTML=p.position;pos.append(val);const info=button('ⓘ',()=>showPointInfo(p.index));info.setAttribute('aria-label',p.name+' bilgisi');const c=el('input');c.type='checkbox';c.checked=p.checked;c.onchange=()=>{api().layer('hide'+p.index,c.checked);refreshChart()};row.append(pos,info,c);d.append(row)}}
  else if(analysis==='Evler'){const b=nativeDoc().getElementById('groups');if(b.children[2]&&!b.children[2].classList.contains('on'))b.children[2].click();mirror(nativeDoc().getElementById('positions'),d)}
  else if(analysis==='Açı Kalıpları'||analysis==='Harita Şekli'){
  const root=nativeDoc().getElementById('r40Main'),toggle=root.querySelector('[data-r40="open"]');if(toggle?.getAttribute('aria-expanded')==='false')toggle.click();
@@ -654,6 +659,8 @@ studioBody.addEventListener('pointermove',e=>{if(!animDrag||animDrag.id!==e.poin
 function endAnimationDrag(e){if(animDrag?.id!==e.pointerId)return;if(animDrag.active){if(animFrame){cancelAnimationFrame(animFrame);animFrame=0}animApply(animValue);animIgnoreUntil=Date.now()+400}animDrag=null;if(studioBody.hasPointerCapture(e.pointerId))studioBody.releasePointerCapture(e.pointerId)}
 studioBody.addEventListener('pointerup',endAnimationDrag);studioBody.addEventListener('pointercancel',endAnimationDrag);
 studioBody.addEventListener('click',e=>{if(Date.now()<animIgnoreUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
-function syncNative(){if(!apiReady||updating)return;updating=true;try{refreshChart();syncModal();if($('moduleStudio').open){const screen=api().screen();if(currentPage>0&&!relationshipPending&&!screen.studio){closeStudio();home();activeSlot();return}renderStudio();}if(!$('personEditor').open&&!$('moduleStudio').open&&!currentSettings)renderAnalysis()}catch(e){console.error(e)}finally{updating=false}}
+let nativeSyncTimer=0;
+function scheduleNativeSync(delay=0){if(!nativeSyncTimer)nativeSyncTimer=setTimeout(()=>{nativeSyncTimer=0;syncNative()},delay)}
+function syncNative(){if(nativeSyncTimer){clearTimeout(nativeSyncTimer);nativeSyncTimer=0}if(!apiReady||updating)return;updating=true;try{if(!$('workspace').hidden&&!$('moduleStudio').open&&!$('personEditor').open)refreshChart();syncModal();if($('moduleStudio').open){const screen=api().screen();if(currentPage>0&&!relationshipPending&&!screen.studio){closeStudio();home();activeSlot();return}renderStudio();}if(!$('workspace').hidden&&!$('personEditor').open&&!$('moduleStudio').open&&!currentSettings)renderAnalysis()}catch(e){console.error(e)}finally{updating=false}}
 let attempts=0;
-const timer=setInterval(()=>{try{if(!api()?.ready()){if(++attempts===240){clearInterval(timer);$('engineStatus').textContent='Hesaplama motoru başlatılamadı. Sayfayı yeniden yükleyin.'}return}clearInterval(timer);apiReady=true;activeSlot();refreshChart();renderAnalysis();let pending=false;frameObserver=new frame.contentWindow.MutationObserver(ms=>{if(pending)return;pending=true;setTimeout(()=>{pending=false;syncNative()},60)});['wheel','modal','minorCard','studio','detail','r40Main'].forEach(id=>{const node=nativeDoc().getElementById(id);if(node)frameObserver.observe(node,{childList:true,subtree:true,attributes:true,characterData:true})});document.documentElement.dataset.engine='ready'}catch(e){console.error(e)}},250);
+const timer=setInterval(()=>{try{if(!api()?.ready()){if(++attempts===240){clearInterval(timer);$('engineStatus').textContent='Hesaplama motoru başlatılamadı. Sayfayı yeniden yükleyin.'}return}clearInterval(timer);apiReady=true;activeSlot();refreshChart();renderAnalysis();frameObserver=new frame.contentWindow.MutationObserver(()=>scheduleNativeSync(60));['wheel','modal','minorCard','studio','detail','r40Main'].forEach(id=>{const node=nativeDoc().getElementById(id);if(node)frameObserver.observe(node,{childList:true,subtree:true,attributes:true,characterData:true})});document.documentElement.dataset.engine='ready'}catch(e){console.error(e)}},250);

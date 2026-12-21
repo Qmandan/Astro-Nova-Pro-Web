@@ -240,6 +240,9 @@ const server=http.createServer((req,res)=>{
   console.log('PASS six native technical tables, numeric consistency, isolated folds and offline operation');
   await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
   const wheel=page.locator('#workspace .chart svg'),frame=page.locator('#workspace .chart');const originalWidth=(await wheel.boundingBox()).width,frameWidth=(await frame.boundingBox()).width;
+  // Zoom is presentation-only: no chart serialization or engine/UI refresh per gesture.
+  assert.ok(await page.evaluate(()=>{const first=document.querySelector('#analysisRows .resultRow');renderAnalysis();return !!first&&first===document.querySelector('#analysisRows .resultRow')}));
+  assert.equal(await page.evaluate(()=>{const original=refreshChart;let calls=0;try{refreshChart=(...args)=>{calls++;return original(...args)};changeZoom(1.25);changeZoom(1);return calls}finally{refreshChart=original}}),0,'visual zoom must not regenerate chart or toolbar');
   await page.locator('#zoomIn').click();
   const gesture=async(type,points)=>page.evaluate(({type,points})=>{
    const chart=document.querySelector('#workspace .chart'),e=new Event(type,{bubbles:true,cancelable:true});
