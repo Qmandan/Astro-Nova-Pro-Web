@@ -380,11 +380,11 @@ function jumpUranian(target){
 }
 function renderStudyToolbar(force=false){
  const tools=$('studioYTools'),state=api().screen(),p=api().state().p,studio=$('moduleStudio');
- const isDial=currentPage===17,oldOptions=tools.querySelector('#uranianStudyOptions'),foldOpen=isDial&&studio.open&&oldOptions?.dataset.module===currentModule&&oldOptions.open;
+ const isDial=currentPage===17,oldOptions=tools.querySelector('#uranianStudyOptions'),foldOpen=isDial&&studio.open&&oldOptions?.dataset.owner===currentModule&&oldOptions.open;
  if(isDial)studio.dataset.uranian='true';else delete studio.dataset.uranian;
  const pages=routes[currentModule]||[],key=JSON.stringify([currentModule,currentPage,p.transit,p.tt,p.tz,state.studio,pairActive,relationshipPending,medicalPanelIndex,currentPage===53?api().relocationState():null]);
  if(!force&&lastStudyToolbar===key)return;lastStudyToolbar=key;tools.replaceChildren();tools.hidden=false;
- if(pages.length>1){const row=el('div',null,'tabs');for(const i of pages){const b=button(api().titles()[i-1],()=>safe(()=>{currentPage=i;api().openPage(i);renderStudyToolbar(true);renderStudio()}));b.classList.toggle('active',currentPage===i);row.append(b)}tools.append(row)}
+ if(pages.length>1){const row=el('div',null,'tabs studyRouteTabs');for(const i of pages){const b=button(api().titles()[i-1],()=>safe(()=>{currentPage=i;api().openPage(i);renderStudyToolbar(true);renderStudio()}));b.classList.toggle('active',currentPage===i);row.append(b)}tools.append(row)}
  if(pairActive&&pairPages.has(currentPage))tools.append(pairToolbar());
  if(currentModule==='Analiz Arşivi')tools.append(archiveNav());
  if(currentPage===-2)return;
@@ -415,9 +415,9 @@ function renderStudyToolbar(force=false){
  }
  if(currentPage===46){const row=el('div',null,'person-actions'),b=button('CL referans verisi',()=>safe(()=>{api().openCL();syncModal()}));b.id='openCL';const delta=button('Swiss / Moshier fark tablosu',()=>safe(()=>{currentPage=-4;currentModule='Hesaplama Araçları';$('studioYTitle').textContent='Motor farkları';api().detailScreen('audit');renderStudyToolbar(true);renderStudio()}));delta.id='motorDifferences';row.append(b,delta);tools.append(row)}
  if(isDial){
-  const row=tools.querySelector('.uranianScaleBar'),fold=el('details',null,'uranianStudyOptions');fold.id='uranianStudyOptions';fold.dataset.module=currentModule;fold.open=Boolean(foldOpen);
+  const row=tools.querySelector('.uranianScaleBar'),fold=el('details',null,'uranianStudyOptions');fold.id='uranianStudyOptions';fold.dataset.owner=currentModule;fold.open=Boolean(foldOpen);
   fold.append(el('summary','Analiz ayarları'));const content=el('div',null,'uranianStudyControls');
-  for(const node of [...tools.children])if(node!==row)content.append(node);
+  for(const node of [...tools.children])if(node!==row&&!node.classList.contains('studyRouteTabs'))content.append(node);
   if(content.children.length){fold.append(content);tools.append(fold)}
  }
  tools.hidden=!tools.children.length;

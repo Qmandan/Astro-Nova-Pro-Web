@@ -291,6 +291,7 @@ const server=http.createServer((req,res)=>{
    await enter('Uranyen','360° Kadran');
    const fold=page.locator('#uranianStudyOptions'),dial=page.locator('#studioYBody .dialViewport');
    assert.equal(await fold.evaluate(e=>e.open),false);
+   assert.equal(await page.locator('[data-module="360° Kadran"]').count(),1,'only the catalog tile owns the module selector');
    const bounds=await dial.evaluate(e=>{
     const r=e.getBoundingClientRect(),body=document.getElementById('studioYBody').getBoundingClientRect(),tools=document.getElementById('studioYTools').getBoundingClientRect();
     return {top:r.top,bottom:r.bottom,bodyTop:body.top,bodyBottom:body.bottom,toolsBottom:tools.bottom,height:r.height,scrollWidth:document.documentElement.scrollWidth,width:innerWidth};
