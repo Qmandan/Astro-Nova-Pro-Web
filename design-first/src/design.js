@@ -256,10 +256,10 @@ function mirrorForms(e){
   if(src.hasAttribute('data-run')&&!nativeDoc().getElementById('modal').open&&!api().screen().studio){$('detail').close();closeStudio();home();activeSlot();return}
  }else if(e.type==='submit'){e.preventDefault();src.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));}
  else if(e.type==='keydown'){src.dispatchEvent(new win.KeyboardEvent('keydown',{key:e.key,bubbles:true,cancelable:true}));}
- // These native panels provide live searches and score inputs. Project the
- // immediate native result before the next keystroke/selection; the cached
- // mirror prevents duplicate rebuilds for unchanged form trees.
- if((e.type==='input'||e.type==='change')&&[11,75].includes(currentPage)&&$('moduleStudio').open)renderStudio();
+ // A native change can replace result nodes synchronously. Rebind the
+ // visible projection before a second selection can target a detached node.
+ // Keep live score/search inputs immediate as before.
+ if($('moduleStudio').open&&(e.type==='change'||(e.type==='input'&&[11,75].includes(currentPage))))syncNative();
  else if(e.type!=='input')scheduleNativeSync()
 }
 for(const id of ['studioYBody','detailContent','analysisRows','settingsRows','personForm'])for(const evt of ['input','change','click','submit','keydown'])$(id).addEventListener(evt,mirrorForms);
@@ -659,8 +659,8 @@ studioBody.addEventListener('pointermove',e=>{if(!animDrag||animDrag.id!==e.poin
 function endAnimationDrag(e){if(animDrag?.id!==e.pointerId)return;if(animDrag.active){if(animFrame){cancelAnimationFrame(animFrame);animFrame=0}animApply(animValue);animIgnoreUntil=Date.now()+400}animDrag=null;if(studioBody.hasPointerCapture(e.pointerId))studioBody.releasePointerCapture(e.pointerId)}
 studioBody.addEventListener('pointerup',endAnimationDrag);studioBody.addEventListener('pointercancel',endAnimationDrag);
 studioBody.addEventListener('click',e=>{if(Date.now()<animIgnoreUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
-let nativeSyncTimer=0;
-function scheduleNativeSync(delay=0){if(!nativeSyncTimer)nativeSyncTimer=setTimeout(()=>{nativeSyncTimer=0;syncNative()},delay)}
+let nativeSyncTimer=0,nativeSyncDelay=0;
+function scheduleNativeSync(delay=0){if(nativeSyncTimer){if(delay>=nativeSyncDelay)return;clearTimeout(nativeSyncTimer)}nativeSyncDelay=delay;nativeSyncTimer=setTimeout(()=>{nativeSyncTimer=0;syncNative()},delay)}
 function syncNative(){if(nativeSyncTimer){clearTimeout(nativeSyncTimer);nativeSyncTimer=0}if(!apiReady||updating)return;updating=true;try{if(!$('workspace').hidden&&!$('moduleStudio').open&&!$('personEditor').open)refreshChart();syncModal();if($('moduleStudio').open){const screen=api().screen();if(currentPage>0&&!relationshipPending&&!screen.studio){closeStudio();home();activeSlot();return}renderStudio();}if(!$('workspace').hidden&&!$('personEditor').open&&!$('moduleStudio').open&&!currentSettings)renderAnalysis()}catch(e){console.error(e)}finally{updating=false}}
 let attempts=0;
 const timer=setInterval(()=>{try{if(!api()?.ready()){if(++attempts===240){clearInterval(timer);$('engineStatus').textContent='Hesaplama motoru başlatılamadı. Sayfayı yeniden yükleyin.'}return}clearInterval(timer);apiReady=true;activeSlot();refreshChart();renderAnalysis();frameObserver=new frame.contentWindow.MutationObserver(()=>scheduleNativeSync(60));['wheel','modal','minorCard','studio','detail','r40Main'].forEach(id=>{const node=nativeDoc().getElementById(id);if(node)frameObserver.observe(node,{childList:true,subtree:true,attributes:true,characterData:true})});document.documentElement.dataset.engine='ready'}catch(e){console.error(e)}},250);
