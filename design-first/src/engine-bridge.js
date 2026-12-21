@@ -151,6 +151,25 @@
     inspectOverlay:i=>showLayerPoint(i),
     openHistory:()=>records(true),
     archiveDelete:i=>{requireReady();i=Number(i);if(!Number.isInteger(i)||!cases[i]?.studio)throw Error("Analiz bulunamadı.");transaction(cases.filter((_,j)=>j!==i),groupsList());},
+    animationTime:()=>{
+      requireReady();
+      if(page!==61)return null;
+      const step=Number(cfg.frame||0), j=dates[1]+step*[1/1440,1/24,1,7][cfg.stepAnim??2];
+      const utc=stampUTC(j);
+      const instant=new Date(Math.round((j-2440587.5)*86400)*1000);
+      let offset=p.tz,local;
+      if(calculatedZone){
+        const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:calculatedZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(instant).map(x=>[x.type,x.value]));
+        local=parts.day+'.'+parts.month+'.'+parts.year+' '+parts.hour+':'+parts.minute+':'+parts.second;
+        const minutes=Math.round((Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second)-instant.getTime())/60000);
+        const abs=Math.abs(minutes);offset=(minutes<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');
+      }else{
+        const m=/^([+-])(\d{2}):(\d{2})$/.exec(offset);
+        const minutes=m?(m[1]==='-'?-1:1)*(+m[2]*60 + +m[3]):0;
+        local=stampUTC(j+minutes/1440);
+      }
+      return {step,local,offset,utc};
+    },
     transit:input=>{
       requireReady();const previous=clone(snap()),studioOpen=!$("studio").hidden,oldPage=page,oldTab=tab;
       try{
@@ -163,6 +182,7 @@
           zoneSelections.set(JSON.stringify([zone,"transit",date,time]),offset);
         }
         fields.transit.value=date;fields.tt.value=time;fields.tz.value=offset;
+        if(studioOpen&&oldPage===61){clearInterval(playing);playing=null;cfg.frame=0;}
         if(!run(false))throw Error("Transit hesaplanamadı.");log();
         if(studioOpen){page=oldPage;go(oldPage);}else if(oldTab===1){tab=1;detail();}
         return {date:p.transit,time:p.tt,offset:p.tz};

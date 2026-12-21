@@ -306,6 +306,54 @@ const server=http.createServer((req,res)=>{
    await page.locator('#studioYChart').click();
   }
   console.log('PASS mobile natal navigation, birth details, numerical table, pinch, drag, reset and four dial routes');
+  // Use actual Chromium touch input: synthetic touch events alone do not exercise browser scrolling.
+  async function assertChartSwipe(selector,scrollSelector){
+   const target=page.locator(selector).first(),scroller=page.locator(scrollSelector);
+   await target.waitFor({state:'visible'});
+   assert.equal(await target.evaluate(e=>getComputedStyle(e).touchAction),'pan-y');
+   if(webKit)return;
+   await target.evaluate(e=>e.scrollIntoView({block:'start',inline:'nearest'}));
+   const b=await target.boundingBox(),v=await scroller.boundingBox();
+   const top=Math.max(b.y,v.y)+12,bottom=Math.min(b.y+b.height,v.y+v.height)-12;
+   assert.ok(bottom-top>85,'chart must have room for a vertical swipe');
+   const before=await scroller.evaluate(e=>e.scrollTop);
+   const cdp=await context.newCDPSession(page);
+   try{
+    const x=Math.round(b.x+b.width/2),y=Math.round(bottom-5),dy=Math.min(140,Math.round(bottom-top-10));
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    for(let i=1;i<=8;i++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-Math.round(dy*i/8)}]});await page.waitForTimeout(18)}
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitForFunction(({sel,before})=>document.querySelector(sel).scrollTop>before+15,{sel:scrollSelector,before},{timeout:5000});
+   }finally{await cdp.detach()}
+  }
+  await page.setViewportSize({width:390,height:844});
+  await assertChartSwipe('#workspace .chart','#workspace');
+  await page.locator('#zoomIn').click();await assertChartSwipe('#workspace .chart','#workspace');await page.locator('#zoomReset').click();
+  await enter('Uranyen','45° Kadran');
+  await assertChartSwipe('#studioYBody .dialViewport','#studioYBody');
+  await page.locator('#studioYChart').click();
+  console.log('PASS vertical chart swipes at fit and zoom, including Uranian dial');
+  // Transit target reset must stop playback and rebase the animation at step zero.
+  await enter('Haritalar','Transit animasyonu');
+  const scrub=page.locator('#native-ui-scrub');
+  await scrub.waitFor();
+  await scrub.evaluate(e=>{e.value='-6';e.dispatchEvent(new Event('input',{bubbles:true}))});
+  await page.waitForFunction(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.animationTime().step===-6);
+  await page.locator('#studioOptionsOpen').click();
+  await page.locator('#studioTransitDetails summary').click();
+  const transitInputs=page.locator('#studioTransitDetails .transitForm');
+  await transitInputs.locator('[name=date]').fill('01.01.2000');
+  await transitInputs.locator('.transitNow').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.animationTime().step===0);
+  const nowCheck=await page.evaluate(()=>{const a=document.querySelector('#nativeRuntime').contentWindow.AstroNative,t=a.animationTime(),p=a.state().p;return {t,p,label:document.querySelector('#native-ui-animated h3').textContent}});
+  assert.equal(nowCheck.t.local,nowCheck.p.transit+' '+nowCheck.p.tt);
+  assert.equal(nowCheck.t.offset,nowCheck.p.tz);
+  assert.ok(nowCheck.label.includes(nowCheck.t.local+' UTC'+nowCheck.t.offset+' · 0 adım'));
+  assert.equal(await scrub.inputValue(),'0');
+  await assertChartSwipe('#studioYBody .stackImg','#studioYBody');
+  assert.equal(await scrub.inputValue(),'0','vertical transit swipe must not change frame');
+  await page.locator('#studioYChart').click();
+  console.log('PASS transit target resets animation to current local timestamp and zero step');
   // Physical-device regression: fixed header and toolbar must leave a fully visible dial.
   for(const dims of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932}]){
    await page.setViewportSize(dims);
@@ -422,11 +470,10 @@ const server=http.createServer((req,res)=>{
   if(!webKit){
    // Stage 7.6: reject an incomplete release, preserve archive, then recover.
    const archiveBefore=await page.evaluate(()=>JSON.parse(localStorage.anCases));
-   serverOffline=false;await context.setOffline(false);
    version='33333333333333333333';brokenRelease=true;
-   const failed=await page.evaluate(async()=>{
+   await page.evaluate(async()=>{
     const reg=await navigator.serviceWorker.getRegistration();
-    const outcome=new Promise((resolve,reject)=>{
+    window.__failedUpdate=new Promise((resolve,reject)=>{
      const timer=setTimeout(()=>reject(Error('No failed worker installation observed')),60000);
      reg.addEventListener('updatefound',()=>{
       const worker=reg.installing;
@@ -434,8 +481,10 @@ const server=http.createServer((req,res)=>{
       worker.addEventListener('statechange',check);check();
      },{once:true});
     });
-    await reg.update();return outcome;
    });
+   serverOffline=false;await context.setOffline(false);
+   await page.evaluate(async()=>{try{await (await navigator.serviceWorker.getRegistration()).update()}catch{}});
+   const failed=await page.evaluate(()=>window.__failedUpdate);
    assert.equal(failed,'redundant','incomplete release must not install');
    assert.equal(await page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting),false);
    assert.equal(await page.locator('meta[name=test-update]').count(),0);
@@ -446,7 +495,7 @@ const server=http.createServer((req,res)=>{
    assert.ok(await native().locator('#wheel svg').count());
    console.log('PASS incomplete release rejected; previous release and entire archive survive offline restart');
    brokenRelease=false;
-   serverOffline=false;await context.setOffline(false);version='22222222222222222222';
+   version='22222222222222222222';serverOffline=false;await context.setOffline(false);
    await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update()});
    await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,null,{timeout:90000});
    assert.equal(await page.locator('meta[name=test-update]').count(),0);
