@@ -4,7 +4,7 @@
   const clone = value => structuredClone(value);
   let previousStation=null;
   const choose = (m) => { requireReady(); openStudio(false); mode=m; zoom=1; render(); };
-  const openPage = i => { requireReady(); if ($("studio").hidden) openStudio(true); go(i); };
+  const openPage = i => { requireReady(); if ($("studio").hidden) { page=i; openStudio(true); } else go(i); };
   const setView = (key, checked) => {
     const el = viewInputs.find(x=>x.dataset.vp===key);
     if (!el) throw Error("Görünüm seçeneği bulunamadı.");
@@ -71,6 +71,32 @@
     loadSnapshot:s=>{requireReady();restore({...clone(s),studio:null,mode:0,group:0,tab:0},true);},
     list:()=>cases.map((c,i)=>({index:i,name:c.name,p:clone(c.p),at:c.at,studio:!!c.studio})).filter(c=>!c.studio),
     loadRecord:i=>{if(!cases[i]||cases[i].studio)throw Error("Kişi bulunamadı.");restore({...clone(cases[i]),mode:0,group:0,tab:0},true);},
+    recordSnapshot:i=>{requireReady();const r=cases[Number(i)];if(!r||r.studio)throw Error("Kişi bulunamadı.");return clone(r);},
+    openRelationship:(i,a,b)=>{
+      requireReady();if(![26,50,51].includes(i))throw Error("Geçersiz ilişki haritası.");
+      for(const r of [a,b]){
+        const q=r?.p;if(!q||!r.name||r.name==="Adsız kişi")throw Error("İki kişi de seçilmeli.");
+        jd(q.date,q.time,q.zone);
+        if(q.lat==null||q.lon==null||String(q.lat).trim()===""||String(q.lon).trim()===""||!(Math.abs(+q.lat)<90&&Math.abs(+q.lon)<=180))throw Error("Kişinin koordinatları geçersiz.");
+      }
+      const before=clone(snap()),oldCfg=clone(cfg),oldPage=page;
+      try{
+        restore({...clone(a),studio:null,mode:0,group:0,tab:0},true);
+        const q=b.p;
+        Object.assign(cfg,{person:b.name,bd:q.date,bt:q.time,bz:q.zone,bl:q.lat,bo:q.lon,partnerSource:partnerID(b),partnerPlace:q.place,partnerBirthTimeStatus:birthTimeStatus(q.birthTimeStatus),contactUnknownA:birthTimeUncertain(a.p.birthTimeStatus)?1:0,contactUnknownB:birthTimeUncertain(q.birthTimeStatus)?1:0});
+        page=i;openStudio(true);
+        if($("studio").hidden)throw Error("İlişki haritası açılamadı.");
+      }catch(e){cfg=oldCfg;page=oldPage;restore(before,true);throw e;}
+    },
+    relationshipState:()=>({page,A:{name:caseName,...clone(p)},B:{name:cfg.person,date:cfg.bd,time:cfg.bt,zone:cfg.bz,lat:cfg.bl,lon:cfg.bo,place:cfg.partnerPlace,birthTimeStatus:cfg.partnerBirthTimeStatus},uncertain:relationshipTimeFlags()}),
+    // Same record structure and persistence path as the original Analizi kaydet.
+    saveStudy:name=>{
+      requireReady();name=String(name).trim();if($("studio").hidden||!name||name.length>160)throw Error("Geçerli analiz adı girin.");
+      cases.unshift({...snap(),name,personName:caseName,studio:{page,orb,cfg:clone(page===69?cfg:Object.fromEntries(Object.entries(cfg).filter(([k])=>k!=="life"&&k!=="lifeOwner"))),weights:[...weights],sz,formulas:JSON.stringify(custom)}});
+      if(!persist()){cases.shift();throw Error("Analiz kaydedilemedi.");}
+    },
+    studyRecords:()=>cases.map((c,i)=>({index:i,name:c.name,at:c.at,page:c.studio?.page,title:c.studio?titles[c.studio.page-1]:""})).filter(c=>c.page),
+    loadStudy:i=>{requireReady();if(!cases[i]?.studio)throw Error("Analiz bulunamadı.");const c=clone(cases[i]);restore({...c,name:c.personName||c.name},true);},
     searchCities: async query => {
       const {default:list} = await Promise.resolve().then(() => (init_atlas(),atlas_exports));
       const q=personSearchKey(query);if(q.length<2)return [];
