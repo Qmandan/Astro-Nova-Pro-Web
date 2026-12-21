@@ -39,3 +39,9 @@ Stage 2 binds real transit date/time and UTC to the original run() function, rea
 - Shared section cards extend to projected medical panels, element weights, native detail dialogs and studio tools. Native details/summary controls retain their genuine native actions and keyboard semantics.
 - In the same projected module, scroll offsets and the presentation-only dial group are retained across native result rebuilds. Native calculation state and open/closed source controls are not replaced with a second set of values. New modules start at the top.
 - Added acceptance assertions for native asteroid-section refresh, bounded section scrolling, independent dial group and element controls. Pending staging validation; production remains unchanged.
+
+## Stage 10
+- Stage 9 passed Chrome, WebKit, offline update and all 100 menu entry audits (the workflow's historical step label says 99) (`5c9cf96b7fa111a436f366a93d7cebc6764080cb`).
+- Global catalog search uses all existing approved labels, translated keywords and group aliases. Token order, accents and decimal punctuation are normalized; exact group and tile order are unchanged. The live result count, active category, clear button and Enter behavior make selection explicit.
+- Module back returns to the exact preceding catalog query, group, list scroll, category strip and originating tile focus. Direct chart entry and explicit catalog navigation continue to start a fresh context.
+- New acceptance tests exercise bilingual search, no-results and clear, keyboard direct opening, exact category/scroll return, and network-free search/return in Chromium and WebKit. Staging only; awaiting CI validation.

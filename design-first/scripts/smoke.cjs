@@ -89,6 +89,37 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const enterGroup=async name=>{await page.locator('#more').click();await page.locator('#categoryJump').getByRole('button',{name,exact:true}).click()};
   const enter=async(group,title)=>{await enterGroup(group);await page.locator('[data-module="'+title+'"]').click()};
   const leave=async()=>{await page.locator('#studioYChart').click();await page.locator('#moduleStudio[open]').waitFor({state:'hidden'})};
+  // Stage 10: bilingual, order-independent catalog search and exact return context.
+  await page.locator('#more').click();
+  assert.equal(await page.locator('#moduleGroups [data-module]').count(),100);
+  for(const [query,title] of [['return solar','Solar Return'],['gunes donusu','Solar Return'],['22,5 dial','22.5° Kadran'],['uranian asteroids','Asteroitler']]){
+   await page.locator('#moduleSearch').fill(query);
+   assert.deepEqual(await page.locator('#moduleGroups [data-module]').evaluateAll(nodes=>nodes.map(n=>n.dataset.module)),[title],query);
+   assert.equal(await page.locator('#moduleSearchCount').innerText(),'1 modül');
+  }
+  await page.locator('#moduleSearch').fill('no-such-astro-technique-zzzz');
+  assert.equal(await page.locator('#moduleGroups [data-module]').count(),0);
+  await page.locator('#clearModuleSearch').click();
+  assert.equal(await page.locator('#moduleGroups [data-module]').count(),100);
+  await page.locator('#categoryJump').getByRole('button',{name:'Haritalar',exact:true}).click();
+  assert.equal(await page.locator('#categoryJump button[aria-pressed=true]').innerText(),'Haritalar');
+  const lastTile=page.locator('[data-module="Doğum öncesi faz"]');
+  await lastTile.scrollIntoViewIfNeeded();
+  const beforeCatalog=await page.locator('#catalog').evaluate(e=>e.scrollTop);
+  await lastTile.click();assert.equal((await screen()).page,56);
+  await page.locator('#studioYBack').click();
+  assert.equal(await page.locator('#categoryJump button[aria-pressed=true]').innerText(),'Haritalar');
+  assert.equal(await page.locator('#moduleSearch').inputValue(),'');
+  assert.ok(Math.abs((await page.locator('#catalog').evaluate(e=>e.scrollTop))-beforeCatalog)<=2);
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.module),'Doğum öncesi faz');
+  await page.locator('#moduleSearch').fill('return solar');
+  await page.locator('#moduleSearch').press('Enter');assert.equal((await screen()).page,21);
+  await page.locator('#studioYBack').click();
+  assert.equal(await page.locator('#moduleSearch').inputValue(),'return solar');
+  assert.equal(await page.locator('#categoryJump button[aria-pressed=true]').innerText(),'Tümü');
+  assert.equal(await page.locator('#moduleGroups [data-module]').count(),1);
+  await page.locator('#backChart').click();
+  console.log('PASS bilingual token search, clear, exact route, category, search, focus and scroll on module return');
   await enter('Haritalar','Transit');assert.equal((await screen()).mode,1);
   await enter('Haritalar','Natal Harita');assert.equal((await screen()).mode,0);
   assert.ok(await page.locator('#personInfoDetails').isVisible());

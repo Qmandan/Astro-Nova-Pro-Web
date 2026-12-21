@@ -132,6 +132,18 @@ const server=http.createServer((req,res)=>{
   await createPerson('İnternetsiz yeni kişi','Paris');
   assert.equal((await state()).p.engine,'Swiss Eph.');
   async function enter(group,title){await page.locator('#more').click();await page.locator('#categoryJump').getByRole('button',{name:group,exact:true}).click();await page.locator('[data-module="'+title+'"]').click()}
+  await page.locator('#more').click();
+  await page.locator('#moduleSearch').fill('return solar');
+  assert.equal(await page.locator('#moduleGroups [data-module]').count(),1);
+  assert.equal(await page.locator('#moduleGroups [data-module]').getAttribute('data-module'),'Solar Return');
+  await page.locator('#moduleSearch').press('Enter');
+  assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen().page),21);
+  await page.locator('#studioYBack').click();
+  assert.equal(await page.locator('#moduleSearch').inputValue(),'return solar');
+  assert.equal(await page.locator('#moduleSearchCount').innerText(),'1 modül');
+  await page.locator('#backChart').click();
+  assert.equal(networkRequests,requestsBefore);
+  console.log('PASS offline bilingual search, direct module route and restored search context');
   await enter('Ayarlar','Hesaplama Motoru');await page.locator('#pref-engine').selectOption('Moshier');await page.locator('#prefApply').click();await page.locator('#detail[open]').waitFor({state:'hidden'});assert.equal((await state()).p.engine,'Moshier');
   await page.locator('.mobile-nav [data-screen="Haritalar"]').click();await page.locator('[data-module="Transit"]').click();assert.equal((await state()).mode,1);
   await enter('Uranyen','90° Kadran');assert.ok(await page.locator('#studioYBody svg').count()>0);await page.locator('#studioYChart').click();

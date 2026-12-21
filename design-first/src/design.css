@@ -305,3 +305,14 @@ body{height:100dvh;min-height:0;max-height:100dvh;overflow:hidden}
 
 /* Keep the result area reachable even when transit/report controls are expanded. */
 #studioYTools{max-height:min(44dvh,400px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box}
+
+/* Search and catalog return controls preserve the approved tile design. */
+.catalogSearchRow{display:flex;align-items:center;gap:8px;min-width:0}
+.catalogSearchRow .catalog-search{flex:1;min-width:0}
+#moduleSearch::-webkit-search-cancel-button{appearance:none}
+#clearModuleSearch{flex:none;min-width:42px;min-height:42px;font-size:24px;padding:4px}
+#clearModuleSearch[hidden]{display:none!important}
+#categoryJump button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+#moduleSearchCount{margin:2px 3px 0;font-size:12px}
+.catalogSearchRow:focus-within .catalog-search{border-color:var(--accent)}
+.module-tile:focus-visible,#categoryJump button:focus-visible,#clearModuleSearch:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}

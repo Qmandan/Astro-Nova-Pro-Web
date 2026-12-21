@@ -86,13 +86,57 @@ function switchPerson(slot){safe(()=>{if(selected===slot)return;activeSlot();edi
 $('personA').onclick=()=>{editingSlot='A';switchPerson('A')};$('personB').onclick=()=>{editingSlot='B';switchPerson('B')};
 // The final DL-06C module catalog, exact group order and labels.
 const nav=$('navigation');[['▦','Modüller'],['◉','Ana Sayfa'],...groups.map(g=>[g[2][0][0],g[0]])].forEach(([icon,n])=>{const b=button(icon+' '+n,()=>selectScreen(n));b.dataset.screen=n;nav.append(b)});
-function renderModules(q='',exact=''){const term=norm(q);$('moduleGroups').replaceChildren();for(const [name,color,items] of groups){if(exact&&name!==exact)continue;const found=items.filter(x=>norm(name+' '+x.join(' ')).includes(term));if(!found.length)continue;const s=el('section',null,'module-group');s.id='module-group-'+groups.findIndex(g=>g[0]===name);s.style.setProperty('--group',color);s.append(el('h3',name));const grid=el('div',null,'module-grid');for(const [icon,title] of found){const b=button('',()=>safe(()=>openModule(title)),'module-tile');b.dataset.module=title;b.append(el('span',icon+'︎','module-symbol'),el('span',title),el('span','›','module-arrow'));grid.append(b)}s.append(grid);$('moduleGroups').append(s)}if(!$('moduleGroups').children.length)$('moduleGroups').append(el('p','Sonuç bulunamadı.'))}
-['Tümü',...groups.map(g=>g[0])].forEach((n,i)=>$('categoryJump').append(button(n,()=>{exactGroup=i?n:'';$('moduleSearch').value='';renderModules('',exactGroup);$('catalog').scrollTop=0})));
-let exactGroup='';
-function showCatalog(group=''){closeInline();$('workspace').hidden=true;$('catalog').hidden=false;document.body.classList.add('catalog-open');exactGroup=group;$('moduleSearch').value=group;renderModules(group,group);$('catalog').scrollTop=0}
-function home(){visualZoom=1;panX=panY=0;closeInline();$('catalog').hidden=true;document.body.classList.remove('catalog-open');$('workspace').hidden=false;if(apiReady){api().home();refreshChart();renderAnalysis()}}
+// Keep approved group and tile order; search all existing labels and translated keywords.
+const groupSearchAliases={'Kişiler':'people persons profiles','Haritalar':'charts maps','Öngörüler':'predictions forecast forecasting','Rektifikasyon':'rectification','İlişkiler':'relationships compatibility','Uranyen':'uranian hamburg','Geleneksel':'traditional classical','Vedik Astroloji':'vedic jyotish','Medikal':'medical','Element ve Mizaç':'elements temperament','Astrocoğrafya':'astrocartography geography','Araçlar':'tools','Kütüphane':'library','Ayarlar':'settings preferences'};
+const searchWords=value=>norm(value).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+let exactGroup='',catalogReturn=null;
+function renderModules(q='',exact=''){
+ const term=searchWords(q).split(/\s+/).filter(Boolean),dest=$('moduleGroups');dest.replaceChildren();let count=0;
+ for(const [name,color,items] of groups){
+  if(exact&&name!==exact)continue;
+  const found=items.filter(([,title,aliases])=>{const haystack=searchWords([name,groupSearchAliases[name],title,aliases].join(' '));return term.every(word=>haystack.includes(word))});
+  if(!found.length)continue;
+  const section=el('section',null,'module-group');section.id='module-group-'+groups.findIndex(g=>g[0]===name);section.style.setProperty('--group',color);section.append(el('h3',name));
+  const grid=el('div',null,'module-grid');
+  for(const [icon,title] of found){
+   const tile=button('',()=>safe(()=>{
+    catalogReturn={group:exactGroup,query:$('moduleSearch').value,top:$('catalog').scrollTop,categoryLeft:$('categoryJump').scrollLeft,title};
+    openModule(title);
+   }),'module-tile');tile.dataset.module=title;
+   const symbol=el('span',icon+'︎','module-symbol'),arrow=el('span','›','module-arrow');symbol.setAttribute('aria-hidden','true');arrow.setAttribute('aria-hidden','true');
+   tile.append(symbol,el('span',title),arrow);grid.append(tile);count++;
+  }
+  section.append(grid);dest.append(section);
+ }
+ if(!count)dest.append(el('p','Sonuç bulunamadı. Başka bir Türkçe veya İngilizce terim deneyin.','muted'));
+ $('moduleSearchCount').textContent=count+' modül';$('clearModuleSearch').hidden=!q;
+ for(const node of $('categoryJump').children){const active=node.dataset.group===exact;node.classList.toggle('active',active);node.setAttribute('aria-pressed',String(active))}
+}
+['Tümü',...groups.map(g=>g[0])].forEach((n,i)=>{
+ const btn=button(n,()=>{exactGroup=i?n:'';$('moduleSearch').value='';renderModules('',exactGroup);$('catalog').scrollTop=0});btn.dataset.group=i?n:'';$('categoryJump').append(btn);
+});
+function showCatalog(group=''){
+ catalogReturn=null;closeInline();$('workspace').hidden=true;$('catalog').hidden=false;document.body.classList.add('catalog-open');
+ exactGroup=group;$('moduleSearch').value='';renderModules('',group);$('catalog').scrollTop=0;
+}
+function returnToCatalog(saved){
+ showCatalog(saved?.group||'');if(!saved)return;
+ $('moduleSearch').value=saved.query;renderModules(saved.query,saved.group);
+ $('categoryJump').scrollLeft=saved.categoryLeft;$('catalog').scrollTop=saved.top;
+ const tile=[...$('moduleGroups').querySelectorAll('[data-module]')].find(n=>n.dataset.module===saved.title);
+ tile?.focus({preventScroll:true});
+}
+function home(){catalogReturn=null;visualZoom=1;panX=panY=0;closeInline();$('catalog').hidden=true;document.body.classList.remove('catalog-open');$('workspace').hidden=false;if(apiReady){api().home();refreshChart();renderAnalysis()}}
 function selectScreen(n){if(n==='Ana Sayfa')safe(()=>{if(apiReady)api().choose(0);home()});else if(n==='Kişiler')safe(openPeople);else showCatalog(n==='Modüller'?'':n)}
-document.querySelectorAll('.mobile-nav [data-screen]').forEach(b=>b.onclick=()=>selectScreen(b.dataset.screen));$('more').onclick=()=>showCatalog();$('backChart').onclick=home;$('moduleSearch').oninput=e=>{exactGroup='';renderModules(e.target.value);$('catalog').scrollTop=0};$('catalogTop').onclick=()=>$('catalog').scrollTo({top:0,behavior:'smooth'});$('catalogTop').hidden=true;$('catalog').onscroll=()=>$('catalogTop').hidden=$('catalog').scrollTop<180;
+document.querySelectorAll('.mobile-nav [data-screen]').forEach(b=>b.onclick=()=>selectScreen(b.dataset.screen));$('more').onclick=()=>showCatalog();$('backChart').onclick=home;
+$('moduleSearch').oninput=e=>{exactGroup='';renderModules(e.target.value);$('catalog').scrollTop=0};
+function clearModuleSearch(){const input=$('moduleSearch');input.value='';renderModules('',exactGroup);$('catalog').scrollTop=0;input.focus()}
+$('clearModuleSearch').onclick=clearModuleSearch;
+$('moduleSearch').onkeydown=e=>{
+ if(e.key==='Escape'&&e.currentTarget.value){e.preventDefault();clearModuleSearch()}
+ if(e.key==='Enter'){e.preventDefault();const tiles=$('moduleGroups').querySelectorAll('[data-module]');if(tiles.length===1)tiles[0].click();else if(tiles.length)tiles[0].focus()}
+};
+$('catalogTop').onclick=()=>$('catalog').scrollTo({top:0,behavior:'smooth'});$('catalogTop').hidden=true;$('catalog').onscroll=()=>$('catalogTop').hidden=$('catalog').scrollTop<180;
 renderModules();
 // Native elements are mirrored only inside the approved design's content area.
 // The engine remains the authority: all input/click/change events run on the native node.
@@ -220,7 +264,7 @@ function syncModal(){const doc=nativeDoc(),m=doc.getElementById('modal'),minor=d
 $('closeDetail').onclick=()=>{if(apiReady)api().closeModal();$('detail').close();if(apiReady&&$('personEditor').open)renderPeople()};
 $('detail').addEventListener('cancel',()=>apiReady&&api().closeModal());
 function closeStudio(){mirrorCache.delete($('studioYBody'));const tech=$('analysisRows').querySelector('.technicalMenu');if(tech)tech.dataset.revision='';if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
-$('studioYBack').onclick=()=>{closeStudio();showCatalog(exactGroup)};$('studioYChart').onclick=()=>{closeStudio();api().choose(0);home()};$('moduleStudio').addEventListener('cancel',closeStudio);
+$('studioYBack').onclick=()=>{const saved=catalogReturn;closeStudio();returnToCatalog(saved)};$('studioYChart').onclick=()=>{closeStudio();api().choose(0);home()};$('moduleStudio').addEventListener('cancel',closeStudio);
 const timedPages=new Set([17,18,19,20,21,22,23,24,25,26,30,38,39,42,43,44,47,48,49,50,51,52,54,55,56,57,58,61,62,63,64,65,66,67,69,71,72]);
 const uranianFocus={'Orta Noktalar':'uFocusTree','Gezegen Resimleri':'pictures','Asteroitler':'uAstPick','Hipotetik Gezegenler':'hypothetical','Katmanlar':'dialView','Uranyen Kesin Temaslar':'exact'};
 let firstStudioFocus='',lastStudyToolbar='',stationPending=true,contactPending=true,contactFormState=null,pairActive=false,relationshipPending=false,medicalPanelIndex=null;
