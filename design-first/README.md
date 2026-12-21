@@ -22,3 +22,10 @@ Stage 2 binds real transit date/time and UTC to the original run() function, rea
 - Native-compatible AstroNova1 person archives merge validated records without replacing duplicates. Separate AstroNovaDL06C1 workspace backup contains saved people, analyses and supported preferences. It excludes transient run history, kernel files and unsaved work. Solar Fire selection routes to the original importer.
 - Native engine, zodiac, houses and lunar node preferences, chart/study orbs and persistent theme. Existing records retain their original calculation preferences.
 - Native comparison/CL/report controls in the approved shell. Actual Solar Fire and JPL external files and PDF print output require user fixtures/verification; no live Pages deployment.
+
+## Stage 6
+- The approved 99 catalog entry labels remain unchanged. Native page coverage now includes the natal Antiscia and out-of-bounds tables, real aspect matrix, aspect/shape full analysis, native detailed exact-contact and motor-difference screens, historical archive search, reporting and legacy temperament method. These are subordinate views, not redundant catalog categories.
+- Native inspector, zoom, exact SVG and PNG raster export; transit animation drag drives the original scrub input rather than recalculating in the shell. Native status/warnings remain authoritative.
+- Content-addressed service worker caches the entire generated release, including the exact native runtime HTML and approved shell. Correct path lookup serves the iframe on offline cold visits, and updates wait for active clients to close. Existing manifest identity/scope and native localStorage remain unchanged.
+- Automated Chrome coverage includes the prior acceptance suite, every catalog tile, nested GitHub Pages scope and offline engine/atlas/storage, portrait/landscape and offline update. Separate WebKit mobile-viewport acceptance is a browser-engine simulation, not physical iPhone installation testing.
+- Production remains unchanged; the independent source validation and any method labeled partial by the original application are not altered by this interface integration.
