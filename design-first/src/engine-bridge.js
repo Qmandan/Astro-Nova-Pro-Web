@@ -151,6 +151,31 @@
     inspectOverlay:i=>showLayerPoint(i),
     openHistory:()=>records(true),
     archiveDelete:i=>{requireReady();i=Number(i);if(!Number.isInteger(i)||!cases[i]?.studio)throw Error("Analiz bulunamadı.");transaction(cases.filter((_,j)=>j!==i),groupsList());},
+    // Select the native animated stack's layer count; calculations and the
+    // frame() loop stay under the original engine. Keep the preference in cfg
+    // so an archived animated study can restore the same chart view.
+    animationView:kind=>{
+      requireReady();
+      if(kind===undefined)return cfg.anpTransitView==="sky"?"sky":"natal";
+      if(!["sky","natal"].includes(kind))throw Error("Geçersiz transit görünümü.");
+      cfg.anpTransitView=kind;
+      if(page!==61)return kind;
+      const stack=$("animated")?.querySelector(".stack");
+      if(!stack)return kind;
+      const old=stack.dataset.order;
+      const order=kind==="sky"?[1]:old==="1,0"?[1,0]:[0,1];
+      if(old!==order.join(",")){
+        const views=JSON.parse(decodeURIComponent(stack.dataset.views));
+        stack.dataset.order=order.join(",");
+        stack.innerHTML=stackContent(views,order);r40MountStack(stack);
+      }
+      return kind;
+    },
+    startAnimation:kind=>{
+      requireReady();clearInterval(playing);playing=null;cfg.frame=0;
+      cfg.anpTransitView=kind==="sky"?"sky":"natal";openPage(61);
+    },
+    stopAnimation:()=>{clearInterval(playing);playing=null;if($("playT"))$("playT").textContent="Oynat";},
     animationTime:()=>{
       requireReady();
       if(page!==61)return null;

@@ -352,7 +352,9 @@ const server=http.createServer((req,res)=>{
   }
   console.log('PASS both transit chart types zoom and reset without altering native SVG; vertical scroll remains available');
   // Transit target reset must stop playback and rebase the animation at step zero.
-  await enter('Haritalar','Transit animasyonu');
+  await enter('Haritalar','Transit');
+  await page.locator('#chartWorkControls').getByRole('button',{name:'Transit ve natal',exact:true}).click();
+  await page.locator('#transitAnimationToggle').click();
   const scrub=page.locator('#native-ui-scrub');
   await scrub.waitFor();
   await scrub.evaluate(e=>{e.value='-6';e.dispatchEvent(new Event('input',{bubbles:true}))});

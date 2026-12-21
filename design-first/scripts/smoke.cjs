@@ -91,7 +91,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const leave=async()=>{await page.locator('#studioYChart').click();await page.locator('#moduleStudio[open]').waitFor({state:'hidden'})};
   // Stage 10: bilingual, order-independent catalog search and exact return context.
   await page.locator('#more').click();
-  assert.equal(await page.locator('#moduleGroups [data-module]').count(),100);
+  assert.equal(await page.locator('#moduleGroups [data-module]').count(),99);
   for(const [query,title] of [['return solar','Solar Return'],['gunes donusu','Solar Return'],['22,5 dial','22.5° Kadran'],['uranian asteroids','Asteroitler']]){
    await page.locator('#moduleSearch').fill(query);
    assert.deepEqual(await page.locator('#moduleGroups [data-module]').evaluateAll(nodes=>nodes.map(n=>n.dataset.module)),[title],query);
@@ -100,7 +100,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#moduleSearch').fill('no-such-astro-technique-zzzz');
   assert.equal(await page.locator('#moduleGroups [data-module]').count(),0);
   await page.locator('#clearModuleSearch').click();
-  assert.equal(await page.locator('#moduleGroups [data-module]').count(),100);
+  assert.equal(await page.locator('#moduleGroups [data-module]').count(),99);
   await page.locator('#categoryJump').getByRole('button',{name:'Haritalar',exact:true}).click();
   assert.equal(await page.locator('#categoryJump button[aria-pressed=true]').innerText(),'Haritalar');
   const lastTile=page.locator('[data-module="Doğum öncesi faz"]');
@@ -674,7 +674,18 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await enter('Haritalar','Transit');
   for(const [title,id] of [['Transit gökyüzü',19],['Transit ve natal',20]]){await enter('Haritalar','Transit');assert.equal((await screen()).mode,1);await page.locator('#chartWorkControls').getByRole('button',{name:title,exact:true}).click();assert.equal((await screen()).page,id);await leave()}
   console.log('PASS exact native transit/natal contact selection, motor-difference threshold and transit studies');
-  await enter('Haritalar','Transit animasyonu');
+  await enter('Haritalar','Transit');
+  await page.locator('#chartWorkControls').getByRole('button',{name:'Transit gökyüzü',exact:true}).click();
+  await page.locator('#transitAnimationToggle').click();
+  assert.equal((await screen()).page,61);
+  assert.equal(await page.locator('#native-ui-animated .stack').getAttribute('data-order'),'1');
+  await page.locator('#native-ui-plusT').click();
+  assert.equal(await page.locator('#native-ui-animated .stack').getAttribute('data-order'),'1');
+  const skyStep=await native.locator('#scrub').inputValue();
+  await page.locator('[data-transit-view=natal]').click();
+  assert.equal((await screen()).page,61);
+  assert.equal(await native.locator('#scrub').inputValue(),skyStep);
+  assert.equal(await page.locator('#native-ui-animated .stack').getAttribute('data-order'),'0,1');
   await page.locator('#native-ui-plusT').click();
   const frameBefore=Number(await native.locator('#scrub').inputValue());
   const pic=page.locator('#studioYBody .stackImg').first();await pic.scrollIntoViewIfNeeded();
@@ -682,8 +693,15 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const cx=bounds.x+bounds.width*.4, cy=bounds.y+Math.min(bounds.height*.4,100);
   await page.mouse.move(cx,cy);await page.mouse.down();await page.mouse.move(cx+85,cy,{steps:7});await page.mouse.up();
   assert.ok(Number(await native.locator('#scrub').inputValue())>frameBefore);
+  const selectedInstant=await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.animationTime());
+  await page.locator('#transitAnimationToggle').click();
+  assert.equal((await screen()).page,20);
+  assert.equal(await page.locator('#native-ui-scrub').count(),0);
+  const animationTarget=await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.state().p);
+  assert.equal(animationTarget.transit+' '+animationTarget.tt,selectedInstant.local);
+  assert.equal(animationTarget.tz,selectedInstant.offset);
   await leave();
-  console.log('PASS native transit animation step and visible chart horizontal drag');
+  console.log('PASS unified sky/natal animation, native frame drag, selected local time retained on static return');
   await enter('Kişiler','Analiz Arşivi');await page.locator('#archiveSearch').fill('Yedekten analiz');assert.equal(await page.locator('[data-study-record]').count(),1);
   await page.locator('#archiveSearch').fill('');
   await page.locator('[data-archive-page="68"]').click();assert.equal((await screen()).page,68);

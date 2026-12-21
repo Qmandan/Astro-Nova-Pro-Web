@@ -15,7 +15,7 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
   for(const [name,slot] of [['Audit A','A'],['Audit B','B']]){await enter('Kişiler','Kişi Kütüphanesi');await page.locator('.personCard').filter({hasText:name}).getByRole('button',{name:slot+' · Haritayı Aç',exact:true}).click()}
   await page.locator('#personA').click();
   const data=await page.evaluate(()=>({groups:groups.map(([name,_,items])=>[name,items.map(x=>x[1])]),routes}));
-  assert.deepEqual(data.groups.find(g=>g[0]==='Haritalar')[1].slice(0,3),['Natal Harita','Transit','Transit animasyonu']);
+  assert.deepEqual(data.groups.find(g=>g[0]==='Haritalar')[1].slice(0,3),['Natal Harita','Transit','Çift Harita']);
   const seen=new Set(),opened=[],partial=[];const screen=()=>page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen());
   const studio=page.locator('#moduleStudio');const detail=page.locator('#detail');const person=page.locator('#personEditor');
   let provenanceChecks=0;
@@ -26,7 +26,13 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
    await enter(group,title);
    if(title==='Kişi Kütüphanesi')assert.ok(await person.isVisible());
    else if(title==='Kişi İçe/Dışa Aktar'||group==='Ayarlar'){assert.ok(await detail.isVisible());assert.notEqual(await page.locator('#detailTitle').innerText(),'İşlem gerçekleştirilemedi');if(title==='Uygulama Görünümü'){assert.equal(await page.locator('#theme-light').count(),1);assert.equal(await page.locator('#theme-dark').count(),1)}else assert.ok((await page.locator('#detailContent').innerText()).length>10)}
-   else if(['Natal Harita','Çift Harita','Üçlü Harita','Transit'].includes(title)){assert.equal((await screen()).mode,{'Natal Harita':0,'Çift Harita':2,'Üçlü Harita':4,'Transit':1}[title]);assert.equal(await page.locator('#workspace .chart svg').count(),1)}
+   else if(title==='Transit'){
+    assert.equal((await screen()).mode,1);await page.locator('#chartWorkControls').getByRole('button',{name:'Transit gökyüzü',exact:true}).click();assert.equal((await screen()).page,19);seen.add(19);await checkProvenance();
+    await page.locator('[data-transit-view=natal]').click();assert.equal((await screen()).page,20);seen.add(20);await checkProvenance();
+    await page.locator('#transitAnimationToggle').click();assert.equal((await screen()).page,61);seen.add(61);await checkProvenance();
+    await page.locator('[data-transit-view=sky]').click();assert.equal(await page.locator('#native-ui-animated .stack').getAttribute('data-order'),'1');
+   }
+   else if(['Natal Harita','Çift Harita','Üçlü Harita'].includes(title)){assert.equal((await screen()).mode,{'Natal Harita':0,'Çift Harita':2,'Üçlü Harita':4,'Transit':1}[title]);assert.equal(await page.locator('#workspace .chart svg').count(),1)}
    else{
     assert.ok(await studio.isVisible(),title+' studio');assert.equal(await page.locator('#studioYTitle').innerText(),title);
     if(['Kesin Temaslar','Durağanlıklar','Analiz Arşivi'].includes(title)){assert.ok((await page.locator('#studioYBody').innerText()).length>5)}
@@ -42,7 +48,7 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
    await closeModal();opened.push(title);
   }
   assert.equal(opened.length,new Set(opened).size);
-  assert.equal(opened.length,100);
+  assert.equal(opened.length,99);
   assert.ok(provenanceChecks>=30,'source placement checked across modules: '+provenanceChecks);
   console.log('PASS source and validation metadata at the end of '+provenanceChecks+' module routes');
   // Remaining native pages are deliberate home/secondary destinations.
