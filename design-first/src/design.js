@@ -97,6 +97,30 @@ renderModules();
 // Native elements are mirrored only inside the approved design's content area.
 // The engine remains the authority: all input/click/change events run on the native node.
 const mirrorMap=new WeakMap(),mirrorCache=new WeakMap();
+
+// Preserve native event mapping while repairing cloned SVG fragment references.
+function repairDial(svg){
+ for(const node of svg.querySelectorAll('[mask],[clip-path],[filter],[fill],[stroke]'))for(const attr of ['mask','clip-path','filter','fill','stroke']){
+  const v=node.getAttribute(attr),m=v?.match(/^url\(#([^)]*)\)$/);if(m&&svg.querySelector('[id="native-ui-'+m[1]+'"]'))node.setAttribute(attr,'url(#native-ui-'+m[1]+')');
+ }
+ for(const rect of svg.querySelectorAll('rect[mask][fill="#b54839"]')){
+  const x=+rect.getAttribute('x'),y=+rect.getAttribute('y'),w=+rect.getAttribute('width'),h=+rect.getAttribute('height');
+  if(!(w>0&&h>0))continue;
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d','M 0 10 C 0 3 -2 -7 -6 -7 C -11 -7 -11 0 -7 1 M 0 10 C 0 3 2 -7 6 -7 C 11 -7 11 0 7 1');p.setAttribute('transform','translate('+(x+w/2)+' '+(y+h/2)+') scale('+w/22+' '+h/20+')');p.setAttribute('fill','none');p.setAttribute('stroke',rect.getAttribute('fill'));p.setAttribute('stroke-width','2');p.setAttribute('stroke-linecap','round');p.setAttribute('data-aries-vector','');p.style.pointerEvents='none';rect.style.opacity='0';rect.after(p);
+ }
+}
+function setupDialViewport(svg){
+ if(svg.closest('.dialViewport'))return;
+ const host=el('div',null,'dialViewport');svg.before(host);host.append(svg);
+ let z=1,x=0,y=0,start=null,drag=null;
+ const apply=()=>{const lim=host.clientWidth*Math.max(0,z-1)/2;x=Math.max(-lim,Math.min(lim,x));y=Math.max(-lim,Math.min(lim,y));svg.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';host.dataset.zoom=String(z)};
+ const zoom=v=>{z=Math.max(.7,Math.min(5,v));if(z<=1)x=y=0;apply()};
+ const bar=el('div',null,'tabs');for(const [label,fn] of [['−',()=>zoom(z-.25)],['Sığdır',()=>zoom(1)],['+',()=>zoom(z+.25)]]){const b=button(label,fn);b.type='button';bar.append(b)}host.after(bar);
+ host.addEventListener('touchstart',e=>{if(e.touches.length===2){e.preventDefault();drag=null;start={d:touchDistance(e),z}}else if(e.touches.length===1&&z>1)drag={x:e.touches[0].clientX,y:e.touches[0].clientY,px:x,py:y}},{passive:false});
+ host.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();zoom(start.z*touchDistance(e)/Math.max(1,start.d))}else if(drag&&e.touches.length===1){e.preventDefault();x=drag.px+e.touches[0].clientX-drag.x;y=drag.py+e.touches[0].clientY-drag.y;apply()}},{passive:false});
+ for(const type of ['touchend','touchcancel'])host.addEventListener(type,()=>{start=drag=null});apply();
+}
+
 function mirror(root,dest,variant=''){
  const markup=root.outerHTML,cached=mirrorCache.get(dest);
  // Native form values change as properties, not necessarily as DOM attributes.
@@ -113,6 +137,7 @@ function mirror(root,dest,variant=''){
  const copy=root.cloneNode(true);for(const node of copy.querySelectorAll('svg text')){if(/^[♈-♓☉☽☿♀♂♃♄♅♆♇☊☋]$/u.test(node.textContent.trim())){node.textContent=node.textContent.trim()+'\uFE0E';node.style.fontFamily='Arial, DejaVu Sans, Noto Sans Symbols 2, sans-serif';node.style.fontVariantEmoji='text'}} const a=[root,...root.querySelectorAll('*')], b=[copy,...copy.querySelectorAll('*')]; const ids=new Map();
  for(let i=0;i<a.length;i++){const source=a[i],target=b[i];mirrorMap.set(target,source);if(target.id){ids.set(target.id,'native-ui-'+target.id);target.id=ids.get(target.id)}if(source instanceof frame.contentWindow.HTMLInputElement||source instanceof frame.contentWindow.HTMLSelectElement||source instanceof frame.contentWindow.HTMLTextAreaElement){if(source.type!=='file')target.value=source.value;if('checked'in source)target.checked=source.checked;target.removeAttribute('form')}if(source.tagName==='DETAILS')target.open=source.open;for(const v of [...target.attributes])if(v.name.startsWith('on'))target.removeAttribute(v.name);}
  for(const t of b){for(const attr of ['for','list','aria-controls','aria-labelledby'])if(ids.has(t.getAttribute(attr)))t.setAttribute(attr,ids.get(t.getAttribute(attr)));}
+ for(const svg of copy.querySelectorAll('svg[aria-label^="Uranyen"]')){repairDial(svg);setupDialViewport(svg)}
  const old=dest.querySelector(':focus'), oldId=old?.id, caret=old?.selectionStart, oldIndex=Array.from(dest.querySelectorAll('input,select,textarea,button')).indexOf(old); const wrap=el('div',null,'native-work');wrap.append(copy);dest.replaceChildren(wrap);
  for(const t of copy.querySelectorAll('table')){const sc=el('div',null,'native-table-scroll');sc.style.overflowX='auto';t.before(sc);sc.append(t)}
  const next=oldId?document.getElementById(oldId):oldIndex>=0?dest.querySelectorAll('input,select,textarea,button')[oldIndex]:null;if(next){next.focus({preventScroll:true});if(caret!=null)try{next.setSelectionRange(caret,caret)}catch{}}
