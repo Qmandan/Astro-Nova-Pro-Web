@@ -252,6 +252,21 @@ const server=http.createServer((req,res)=>{
    await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
   }
   console.log('PASS last numerical row accessible above navigation at five viewport sizes');
+  await page.setViewportSize({width:360,height:640});
+  await page.locator('#analysisTabs').getByRole('button',{name:'Tablolar',exact:true}).click();
+  await page.locator('#analysisPanel').getByRole('button',{name:'Açı matrisi',exact:true}).click();
+  const matrix=page.locator('#studioYBody .aspectMatrixScroll').first();
+  await matrix.waitFor({state:'visible'});
+  const audit=await matrix.evaluate(e=>{
+   const row=e.querySelector('tr'),first=row.firstElementChild,last=row.lastElementChild;
+   e.scrollLeft=0;const x=first.getBoundingClientRect().left;
+   e.scrollLeft=e.scrollWidth;const b=e.getBoundingClientRect(),r=last.getBoundingClientRect();
+   return {overflow:e.scrollWidth>e.clientWidth,scrolled:e.scrollLeft>0,lastVisible:r.right<=b.right+2,sticky:Math.abs(first.getBoundingClientRect().left-x)<2,header:getComputedStyle(first).position,documentFits:document.documentElement.scrollWidth<=innerWidth+1};
+  });
+  assert.ok(audit.overflow&&audit.scrolled&&audit.lastVisible&&audit.sticky&&audit.header==='sticky'&&audit.documentFits,JSON.stringify(audit));
+  await page.locator('#studioYChart').click();
+  console.log('PASS aspect matrix contained scrolling, final column access and pinned first heading');
+
 
   await page.setViewportSize({width:430,height:932});
   // Stage 7 migration readiness: a new release waits while existing sessions
