@@ -1,0 +1,36 @@
+<style id="dl06c-people-settings-theme">
+/* People and general settings only; native chart and calculation surfaces unchanged. */
+#modal.dl06c-people{background:var(--dl-bg);color:var(--dl-text);border:1px solid var(--dl-line);border-radius:14px;width:min(740px,calc(100% - 20px));max-width:none;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:12px;overflow:auto;overscroll-behavior:contain;box-sizing:border-box}
+#modal.dl06c-people::backdrop{background:#000a}
+#modal.dl06c-people [hidden]{display:none!important}
+html:has(#modal.dl06c-people[open]),body:has(#modal.dl06c-people[open]){overflow:hidden;overscroll-behavior:none}
+#modal.dl06c-people>.row{position:sticky;top:-12px;z-index:5;background:var(--dl-bg);padding:9px 0;gap:8px}
+#modal.dl06c-people h3{font:600 17px system-ui;color:var(--dl-text)}
+#modal.dl06c-people button,#dl06cGeneralSettings{font:500 13px/1.35 system-ui;color:var(--dl-text);background:linear-gradient(160deg,var(--dl-top),var(--dl-bottom));border:1px solid var(--dl-line);border-radius:9px;min-height:39px;padding:7px 9px;white-space:normal;box-shadow:inset 0 1px 0 #ffffff18;overflow-wrap:anywhere}
+#modal.dl06c-people button[aria-pressed="true"]{color:var(--dl-accent);border-color:var(--dl-accent)}
+#modal.dl06c-people button:disabled{opacity:.5}
+#modal.dl06c-people label{display:block;color:var(--dl-text);font:500 13px/1.4 system-ui;min-width:0;padding:0;margin:5px 0}
+#modal.dl06c-people input:not([type=file]),#modal.dl06c-people select,#modal.dl06c-people textarea{width:100%;max-width:100%;box-sizing:border-box;background:var(--dl-panel);color:var(--dl-text);border:1px solid var(--dl-line);border-radius:9px;min-height:42px;padding:8px;font:400 14px system-ui}
+#modal.dl06c-people textarea{resize:vertical}
+#modal.dl06c-people .dl06c-person-slots{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:5px;margin:7px 0}
+#modal.dl06c-people .dl06c-person-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0 12px}
+#modal.dl06c-people .dl06c-person-filter{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#dl06cPeopleQuery{grid-column:1/-1}
+#modal.dl06c-people .dl06c-person-card{display:grid;gap:6px;background:var(--dl-panel);border:1px solid var(--dl-line);border-radius:11px;color:var(--dl-text);padding:10px;margin:8px 0;min-width:0;overflow-wrap:anywhere}
+#modal.dl06c-people .dl06c-person-card strong{font:600 16px system-ui;color:var(--dl-text)}
+#modal.dl06c-people .dl06c-person-card small,#modal.dl06c-people .dl06c-person-note,#modal.dl06c-people small{font:400 12px/1.4 system-ui;color:var(--dl-muted)}
+#modal.dl06c-people .dl06c-person-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+#modal.dl06c-people .dl06c-person-actions button{flex:1 1 auto}
+#modal.dl06c-people .dl06c-person-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin:9px 0}
+#modal.dl06c-people .dl06c-edit-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}
+#modal.dl06c-people .dl06c-full{grid-column:1/-1;min-width:0}
+#modal.dl06c-people #dl06cEditZone{align-self:center;overflow-wrap:anywhere}
+#modal.dl06c-people #dl06cPeopleAtlasPanel{padding:6px;margin:5px 0;border:1px solid var(--dl-line);border-radius:9px}
+#modal.dl06c-people #dl06cAtlasResults{display:grid;gap:4px;max-height:230px;overflow:auto;overscroll-behavior:contain}
+#modal.dl06c-people #dl06cAtlasResults button{text-align:left}
+#modal.dl06c-people [role=status]{color:var(--dl-accent);overflow-wrap:anywhere}
+#f .pair:has(select[name="engine"]),#f .pair:has(select[name="z"]){display:none!important}
+#fileMenu #sfOpen,#studio #backup,#studio #restoreFile{display:none!important}
+#dl06cGeneralSettings{display:block;width:100%;margin:5px 0 8px}
+@media(max-width:390px){#modal.dl06c-people{padding:9px}#modal.dl06c-people>.row{top:-9px}#modal.dl06c-people button{font-size:12px;padding:6px}}
+</style>

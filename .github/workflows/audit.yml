@@ -2,11 +2,15 @@ name: Astro Nova Pro Audit
 
 on:
   push:
-    branches: [main]
+    branches: [main, ui-integration]
   workflow_dispatch:
 
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   audit:
@@ -21,6 +25,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+
+      - name: Assemble integration candidate
+        if: github.ref == 'refs/heads/ui-integration'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          $template = [IO.File]::ReadAllText((Join-Path $root 'src/index.template.html'), $utf8)
+          $result = [regex]::Replace($template, '<!-- ANP-INCLUDE:([^ ]+) -->', { param($m) [IO.File]::ReadAllText((Join-Path $root $m.Groups[1].Value), $utf8) })
+          [IO.File]::WriteAllText((Join-Path $root 'www/index.html'), $result, $utf8)
 
       - name: Source integrity
         shell: powershell
@@ -58,3 +73,46 @@ jobs:
           if ($failed -gt 0) {
             exit 1
           }
+
+      - name: Mobile Chrome integration smoke test
+        if: github.ref == 'refs/heads/ui-integration'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testRoot = Join-Path $env:RUNNER_TEMP 'anp-ui-playwright'
+          npm install --prefix $testRoot --no-save --no-package-lock --ignore-scripts playwright@1.51.1
+          if ($LASTEXITCODE -ne 0) { throw 'Browser test dependencies could not be installed.' }
+          $env:NODE_PATH = Join-Path $testRoot 'node_modules'
+          $env:ANP_BROWSER_CHANNEL = 'chrome'
+          node scripts/ui-integration-browser.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Mobile browser smoke test failed.' }
+
+      - name: Upload tested integration package
+        if: github.ref == 'refs/heads/ui-integration'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AstroNovaPro-ui-integration
+          path: www/
+          retention-days: 14
+
+      - name: Store validated generated HTML on integration branch only
+        if: github.ref == 'refs/heads/ui-integration'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git diff --quiet -- www/index.html
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Generated HTML is unchanged.'; exit 0 }
+          if ($LASTEXITCODE -ne 1) { throw 'Cannot inspect generated HTML changes.' }
+          git fetch origin refs/heads/ui-integration
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot check integration branch head.' }
+          if ((git rev-parse FETCH_HEAD).Trim() -ne $env:GITHUB_SHA) {
+            Write-Host 'A newer integration commit exists; another audit will build it.'
+            exit 0
+          }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- www/index.html
+          git commit -m 'Build validated UI integration HTML'
+          if ($LASTEXITCODE -ne 0) { throw 'Generated HTML commit failed.' }
+          git push origin HEAD:refs/heads/ui-integration
+          if ($LASTEXITCODE -ne 0) { throw 'Generated HTML push failed.' }

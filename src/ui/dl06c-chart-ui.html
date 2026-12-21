@@ -1,0 +1,66 @@
+<style id="dl06c-chart-ui-theme">
+/* Scope styling to the new controls only; do not restyle the original wheel SVG. */
+#dl06cPersonControls{display:flex;align-items:flex-end;flex-direction:column;gap:3px;flex:none;min-width:0}
+#dl06cPersonControls .dl06c-person-buttons{display:flex;gap:5px;justify-content:flex-end}
+#dl06cPersonControls button{font:500 13px system-ui;color:var(--dl-text);background:linear-gradient(160deg,var(--dl-top),var(--dl-bottom));border:1px solid var(--dl-line);border-radius:9px;min-width:34px;min-height:34px;padding:5px 9px}
+#dl06cPersonControls button[aria-pressed="true"]{border-color:var(--dl-accent);color:var(--dl-accent)}
+#dl06cPersonControls #dl06cPersonInfo{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:20px;border:0;background:transparent;color:var(--dl-accent);font-size:11px;padding:0 2px;box-shadow:none}
+#viewBar{align-items:center;justify-content:center;gap:6px}
+#viewBar #viewOpen,#viewBar #layersBtn,#dl06cExitFull{font:500 14px system-ui;color:var(--dl-text);background:linear-gradient(160deg,var(--dl-top),var(--dl-bottom));border:1px solid var(--dl-line);border-radius:10px;min-height:40px;padding:8px 10px;white-space:normal}
+#chart #viewBar #natalTools:not([hidden]){display:flex;flex:1 1 160px;max-width:320px}
+#chart #viewBar #natalTools[hidden]{display:none!important}
+#viewBar #natalTools #layersBtn{width:100%}
+#chart #viewBar{background:var(--dl-panel);border:1px solid var(--dl-line);border-radius:10px}
+#viewBar #viewOpen{flex:1 1 160px;max-width:320px}
+#viewBar #layersReset{display:none!important}
+#dl06cPreferences{border:1px solid var(--dl-line);border-radius:14px;box-sizing:border-box;width:min(690px,calc(100% - 20px));max-width:none;height:auto;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:12px;margin:auto;overflow:auto;overscroll-behavior:contain;background:var(--dl-bg);color:var(--dl-text);text-align:left;scrollbar-width:thin}
+#dl06cPreferences:not([open]),#dl06cPreferences [hidden]{display:none!important}
+#dl06cPreferences::backdrop{background:#000a}
+html:has(#dl06cPreferences[open]),body:has(#dl06cPreferences[open]){overflow:hidden;overscroll-behavior:none}
+#dl06cPreferences .dl06c-pref-head{position:sticky;top:-12px;z-index:4;padding:9px 0;display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--dl-bg);border-bottom:1px solid var(--dl-line)}
+#dl06cPrefTitle{font:600 17px system-ui;margin:0;color:var(--dl-text)}
+#dl06cPreferences button{font:500 14px/1.3 system-ui;color:var(--dl-text);background:linear-gradient(160deg,var(--dl-top),var(--dl-bottom));border:1px solid var(--dl-line);border-radius:9px;min-height:39px;padding:7px 9px;white-space:normal;box-shadow:inset 0 1px 0 #ffffff18}
+#dl06cPreferences button[aria-pressed="true"]{border-color:var(--dl-accent);color:var(--dl-accent)}
+#dl06cPreferences .dl06c-pref-tabs{display:flex;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;padding:8px 0;scrollbar-width:thin}
+#dl06cPreferences .dl06c-pref-tabs button{flex:none;white-space:nowrap}
+#dl06cLayerSearch{display:block;width:100%;min-height:43px;border-radius:9px;border:1px solid var(--dl-line);background:var(--dl-panel);color:var(--dl-text);font:15px system-ui;margin:6px 0 10px;padding:8px 10px}
+#dl06cPreferences .dl06c-layer-actions{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0}
+#dl06cPreferences .dl06c-layer-actions button{flex:1}
+#dl06cLayerRows{margin-top:8px}
+#dl06cPreferences .dl06c-indicator-row{display:flex;align-items:center;gap:5px;border-bottom:1px solid var(--dl-line);min-height:47px;padding:3px 2px}
+#dl06cPreferences label{color:var(--dl-text);font:400 14px/1.4 system-ui;min-width:0}
+#dl06cPreferences .dl06c-indicator-row label,#dl06cPreferences .dl06c-layer-master{display:flex;align-items:center;gap:9px;flex:1;min-height:42px;margin:0;overflow-wrap:anywhere}
+#dl06cPreferences input[type=checkbox]{accent-color:var(--dl-accent);width:18px;height:18px;flex:none;margin:0}
+#dl06cPreferences .dl06c-layer-symbol{color:var(--dl-accent);min-width:22px;text-align:center}
+#dl06cPreferences #drawPrefs:not([hidden]){display:block!important;background:transparent;max-width:none;max-height:none;overflow:visible;border:none;border-radius:0;color:var(--dl-text);margin:0;padding:0}
+#dl06cPreferences #drawPrefs .vpHead{position:static;margin:0;padding:5px 0;background:transparent;justify-content:flex-end}
+#dl06cPreferences #drawPrefs .vpHead strong,#dl06cPreferences #drawPrefs .vpHead [hidden]{display:none!important}
+#dl06cPreferences #drawPrefs details{border:none;padding:0;margin:0}
+#dl06cPreferences #drawPrefs details summary{display:none}
+#dl06cPreferences #drawPrefs .vpGrid{display:grid;grid-template-columns:1fr;gap:0;margin-top:5px}
+#dl06cPreferences #drawPrefs .vpGrid label{display:flex;gap:10px;align-items:center;min-height:47px;background:transparent;color:var(--dl-text);border:none;border-bottom:1px solid var(--dl-line);border-radius:0;font-size:15px;padding:8px 4px;margin:0}
+#dl06cPreferences #drawPrefs .bar{display:flex;gap:8px;justify-content:flex-start;align-items:center;flex-wrap:wrap;padding:8px 0;background:transparent}
+#dl06cPreferences #drawPrefs .bar label{display:flex;gap:6px;align-items:center;padding:6px 0}
+#dl06cPreferences #drawPrefs .bar input,#dl06cPreferences #drawPrefs .bar select{background:var(--dl-panel);color:var(--dl-text);border:1px solid var(--dl-line);border-radius:7px;min-height:38px;font:14px system-ui}
+#dl06cPreferences #drawPrefs .bar input{width:68px}
+#dl06cViewFull{width:100%;margin:7px 0 0}
+#dl06cExitFull{display:none}
+#chart.max{position:fixed;inset:0;z-index:200;max-height:100vh;max-height:100dvh;overflow:auto;overscroll-behavior:contain;padding-bottom:62px;border-radius:0}
+#chart.max #dl06cExitFull{display:block;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:201;width:calc(100% - 16px);box-shadow:0 2px 12px #0005}
+html:has(#chart.max),body:has(#chart.max){overflow:hidden}
+@media(max-width:760px){
+ body>header{flex-wrap:nowrap;justify-content:space-between}
+ body>header:has(nav.phoneOpen){flex-wrap:wrap}
+ body>header>.row{min-width:0;flex:1}
+ body>header strong{font-size:13px;white-space:nowrap}
+ #dl06cPersonControls .dl06c-person-buttons{gap:3px}
+ #dl06cPersonControls button{min-width:30px;min-height:31px;padding:3px 6px}
+ #dl06cPersonControls #dl06cPersonInfo{max-width:112px;font-size:10px}
+ body>header #finder{display:none}
+ body>header #menuToggle{font-size:0;min-width:30px}
+ body>header #menuToggle span{font-size:16px}
+ #viewBar #viewOpen,#chart #viewBar #natalTools:not([hidden]){display:flex;flex:1 1 calc(50% - 8px);min-width:0;max-width:none}
+ #viewBar #controls{flex:1 1 100%;justify-content:center}
+}
+@media(max-width:360px){body>header>.row svg{display:none}body>header strong{font-size:12px}body>header strong span{font-size:11px}}
+</style>
