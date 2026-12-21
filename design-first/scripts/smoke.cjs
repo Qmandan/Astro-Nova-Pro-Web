@@ -248,14 +248,15 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#native-ui-medLibrarySearch').fill('Kalp');
   await page.locator('#native-ui-medLibraryResults').getByText('Güneş',{exact:true}).waitFor();
   assert.ok((await page.locator('#native-ui-medLibraryResults').innerText()).includes('Kalp'));
-  assert.equal(await page.locator('#native-ui-medLibraryResults tbody tr').count(),1);
+  await page.waitForFunction(()=>document.querySelectorAll('#native-ui-medLibraryResults tbody tr').length===1);
+  assert.equal(await native.locator('#medLibraryResults tbody tr').count(),1);
   await page.locator('#native-ui-medLibrarySearch').fill('Satürn');
   await page.locator('#native-ui-medLibraryResults').getByText('Satürn',{exact:true}).waitFor();
   await leave();
   console.log('PASS organ library native Turkish search');
   await medEnter('Medikal','Besin ve Mizaç Kütüphanesi',4);
   await page.locator('#native-ui-medFoodSearch').fill('Ceviz');
-  await page.locator('#native-ui-medFoodResults article').first().waitFor();
+  await page.waitForFunction(()=>{const a=[...document.querySelectorAll('#native-ui-medFoodResults article strong')];return a.length>0&&a.every(x=>x.textContent.includes('Ceviz'))});
   assert.ok((await page.locator('#native-ui-medFoodResults').innerText()).includes('Ceviz'));
   assert.equal(await page.locator('#native-ui-medFoodResults').innerText(),await native.locator('#medFoodResults').innerText());
   await page.locator('#native-ui-medFoodCategory').selectOption({label:'Kuruyemiş'});
@@ -331,7 +332,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal(await map.locator('path[data-axis]').count(),6);
   const beforeMap=await map.locator('path[data-axis="MC"]').getAttribute('d');
   await page.locator('#studioYBody [data-key=map]').selectOption('1');
-  assert.notEqual(await map.locator('path[data-axis="MC"]').getAttribute('d'),beforeMap);
+  await page.waitForFunction(old=>document.querySelector('#native-ui-r33Map path[data-axis=MC]')?.getAttribute('d')!==old,beforeMap);
   assert.equal(await map.locator('path[data-axis="MC"]').getAttribute('d'),await native.locator('#r33Map path[data-axis="MC"]').getAttribute('d'));
   await page.locator('#native-ui-openParan').click();
   await page.locator('#native-ui-r33ParanMap').waitFor();
