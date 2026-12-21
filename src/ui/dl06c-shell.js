@@ -4,15 +4,15 @@ const dl06cP2Native = (key,label,english="") => ({key:"native:"+key,label,englis
 const dl06cP2Pages = (ids)=>ids.map(id=>dl06cP2Entry(id));
 const dl06cP2Catalog = [
  ["Kişiler",[dl06cP2Native("people","Kişi Kütüphanesi","People Saved Charts"),dl06cP2Native("sf","Solar Fire kişi içe aktar","SFcht import"),dl06cP2Entry(45,"Analiz Arşivi / Raporlar"),dl06cP2Entry(68),dl06cP2Native("history","Harita Geçmişi","History")]],
- ["Haritalar",[dl06cP2Native("mode-0","Doğum Haritası","Natal Chart"),dl06cP2Native("mode-1","Transit","Transit"),dl06cP2Entry(61,"Transit Animasyonu"),dl06cP2Native("mode-2","Çift Harita","Biwheel"),dl06cP2Native("mode-4","Üçlü Harita","Triwheel"),dl06cP2Entry(66,"Dörtlü Harita"),dl06cP2Entry(37,"Çoklu Harita Karşılaştırması"),dl06cP2Entry(24,"Sekonder Progresyon"),dl06cP2Entry(25),dl06cP2Entry(64),dl06cP2Entry(22,"Solar Arc"),dl06cP2Entry(71),dl06cP2Entry(65),dl06cP2Entry(21,"Solar Return"),dl06cP2Entry(23,"Lunar Return"),dl06cP2Entry(54),dl06cP2Entry(55),dl06cP2Entry(26,"Sinastri"),dl06cP2Entry(50,"Kompozit"),dl06cP2Entry(51,"Davison"),dl06cP2Entry(42,"Horary · Soru Haritası"),dl06cP2Entry(27),dl06cP2Entry(52),dl06cP2Entry(56)]],
+ ["Haritalar",[dl06cP2Native("mode-0","Doğum Haritası","Natal Chart"),dl06cP2Native("mode-1","Transit","Transit"),dl06cP2Entry(61,"Transit Animasyonu"),dl06cP2Native("mode-2","Çift Harita","Biwheel"),dl06cP2Native("mode-4","Üçlü Harita","Triwheel"),dl06cP2Entry(66,"Dörtlü Harita"),dl06cP2Entry(37,"Çoklu Harita Karşılaştırması"),dl06cP2Entry(24,"Sekonder Progresyon"),dl06cP2Entry(25),dl06cP2Entry(64),dl06cP2Entry(22,"Solar Arc"),dl06cP2Entry(71),dl06cP2Entry(65),dl06cP2Entry(21,"Solar Return"),dl06cP2Entry(23,"Lunar Return"),dl06cP2Entry(54),dl06cP2Entry(55),dl06cP2Entry(26,"Sinastri"),dl06cP2Entry(50,"Kompozit"),dl06cP2Entry(51,"Davison"),dl06cP2Entry(42,"Horary · Soru Haritası"),dl06cP2Entry(53,"Relokasyon Haritası"),dl06cP2Entry(28,"Vedik Varga Haritaları (D1–D12)"),dl06cP2Entry(27),dl06cP2Entry(52),dl06cP2Entry(56)]],
  ["Öngörüler",[dl06cP2Entry(19,"Kesin Temaslar · Transit–Transit"),dl06cP2Entry(20,"Kesin Temaslar · Transit–Natal"),...dl06cP2Pages([38,39,48,67,62,18,47,16])]],
  ["Rektifikasyon",dl06cP2Pages([63,69])],
  ["Uranyen",[dl06cP2Entry(17,"Uranyen Kadranlar"),dl06cP2Entry(7,"Formül Atölyesi"),dl06cP2Entry(40,"Asteroitler ve küçük cisimler")]],
  ["Geleneksel",dl06cP2Pages([13,14,6,49,43,15,58])],
- ["Vedik Astroloji",dl06cP2Pages([28,29,30,31,32,33,34,35,36])],
+ ["Vedik Astroloji",dl06cP2Pages([29,30,31,32,33,34,35,36])],
  ["Medikal",[dl06cP2Entry(75,"Medikal Astroloji")]],
  ["Element ve Mizaç",dl06cP2Pages([11,12])],
- ["Astrocoğrafya",dl06cP2Pages([44,53,72,57])],
+ ["Astrocoğrafya",dl06cP2Pages([44,72,57])],
  ["Araçlar",[...dl06cP2Pages([46,70,8,9,73]),dl06cP2Native("compare","Karşılaştırma ve test sonuçları")]],
  ["Kütüphane",[dl06cP2Native("dictionary","Anahtar Kelimeler ve Sözlük","Dictionary"),dl06cP2Entry(74,"Kaynaklar")]],
  ["Ayarlar",[dl06cP2Native("settings","Hesaplama Ayarları","Calculation settings"),dl06cP2Native("appearance","Uygulama Görünümü","Appearance theme")]]
