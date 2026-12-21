@@ -263,7 +263,7 @@ for(const id of ['studioYBody','detailContent','analysisRows','settingsRows','pe
 function syncModal(){const doc=nativeDoc(),m=doc.getElementById('modal'),minor=doc.getElementById('minorCard');const active=minor.open?minor:m.open?m:null;if(active){$('detail').dataset.nativeModal='1';$('detailTitle').textContent=active.querySelector('h3,h2')?.textContent||'Bilgi';mirror(active,$('detailContent'));const mirrored=$('detailContent').querySelector('dialog');if(mirrored){mirrored.removeAttribute('id');mirrored.setAttribute('open','');mirrored.style.cssText='position:static;display:block;width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent;color:inherit;max-height:none';}if(!$('detail').open)$('detail').showModal();}else if($('detail').open&&$('detail').dataset.nativeModal){delete $('detail').dataset.nativeModal;$('detail').close()}}
 $('closeDetail').onclick=()=>{if(apiReady)api().closeModal();$('detail').close();if(apiReady&&$('personEditor').open)renderPeople()};
 $('detail').addEventListener('cancel',()=>apiReady&&api().closeModal());
-function closeStudio(){mirrorCache.delete($('studioYBody'));const tech=$('analysisRows').querySelector('.technicalMenu');if(tech)tech.dataset.revision='';if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
+function closeStudio(){delete $('moduleStudio').dataset.uranian;mirrorCache.delete($('studioYBody'));const tech=$('analysisRows').querySelector('.technicalMenu');if(tech)tech.dataset.revision='';if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
 $('studioYBack').onclick=()=>{const saved=catalogReturn;closeStudio();returnToCatalog(saved)};$('studioYChart').onclick=()=>{closeStudio();api().choose(0);home()};$('moduleStudio').addEventListener('cancel',closeStudio);
 const timedPages=new Set([17,18,19,20,21,22,23,24,25,26,30,38,39,42,43,44,47,48,49,50,51,52,54,55,56,57,58,61,62,63,64,65,66,67,69,71,72]);
 const uranianFocus={'Orta Noktalar':'uFocusTree','Gezegen Resimleri':'pictures','Asteroitler':'uAstPick','Hipotetik Gezegenler':'hypothetical','Katmanlar':'dialView','Uranyen Kesin Temaslar':'exact'};
@@ -379,7 +379,9 @@ function jumpUranian(target){
  if(node){for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS'){p.open=true;const original=mirrorMap.get(p);if(original)original.open=true;}if(node.tagName==='DETAILS'){node.open=true;const original=mirrorMap.get(node);if(original)original.open=true;}node.scrollIntoView({block:'start'})}
 }
 function renderStudyToolbar(force=false){
- const tools=$('studioYTools'),state=api().screen(),p=api().state().p;
+ const tools=$('studioYTools'),state=api().screen(),p=api().state().p,studio=$('moduleStudio');
+ const isDial=currentPage===17,oldOptions=tools.querySelector('#uranianStudyOptions'),foldOpen=isDial&&studio.open&&oldOptions?.dataset.module===currentModule&&oldOptions.open;
+ if(isDial)studio.dataset.uranian='true';else delete studio.dataset.uranian;
  const pages=routes[currentModule]||[],key=JSON.stringify([currentModule,currentPage,p.transit,p.tt,p.tz,state.studio,pairActive,relationshipPending,medicalPanelIndex,currentPage===53?api().relocationState():null]);
  if(!force&&lastStudyToolbar===key)return;lastStudyToolbar=key;tools.replaceChildren();tools.hidden=false;
  if(pages.length>1){const row=el('div',null,'tabs');for(const i of pages){const b=button(api().titles()[i-1],()=>safe(()=>{currentPage=i;api().openPage(i);renderStudyToolbar(true);renderStudio()}));b.classList.toggle('active',currentPage===i);row.append(b)}tools.append(row)}
@@ -393,7 +395,7 @@ function renderStudyToolbar(force=false){
  if(currentPage===43){const row=el('div',null,'tabs');for(const [name,target] of [['Profeksiyon','tlProfections'],['Firdaria','tlFirdaria'],['Zodiacal Releasing','tlZR']])row.append(button(name,()=>jumpUranian(target)));tools.append(row)}
  if(currentPage===66)tools.append(el('p','Dört ayrı gerçek harita ve ortak konum tablosu.','workNotice'));
  if(currentPage===17){
-  const row=el('div',null,'tabs');for(const n of [360,90,45,22.5]){const b=button(n+'°',()=>safe(()=>{api().dial(n);renderStudio();renderStudyToolbar(true)}));b.dataset.dialScale=n;b.classList.toggle('active',state.dial===n);row.append(b)}tools.append(row)
+  const row=el('div',null,'tabs uranianScaleBar');row.setAttribute('aria-label','Kadran ölçeği');for(const n of [360,90,45,22.5]){const b=button(n+'°',()=>safe(()=>{api().dial(n);renderStudio();renderStudyToolbar(true);if(/^\d+(?:\.\d+)?° Kadran$/.test(currentModule))$('studioYBody').scrollTop=0}));b.dataset.dialScale=n;b.classList.toggle('active',state.dial===n);b.setAttribute('aria-pressed',String(state.dial===n));row.append(b)}tools.append(row)
  }
  if((timedPages.has(currentPage)||currentPage===-1||(currentPage===75&&medicalPanelIndex===0))&&!relationshipPending){const d=el('details');d.id='studioTransitDetails';d.append(el('summary','Hedef / transit · '+p.transit+' '+p.tt+' UTC'+p.tz),transitForm(()=>{renderStudyToolbar(true);renderStudio()}));tools.append(d)}
  if(currentPage===-1){
@@ -412,6 +414,12 @@ function renderStudyToolbar(force=false){
   tools.append(studySaveToolbar());const report=el('details');report.append(el('summary','Analiz raporu'));const row=el('div',null,'person-actions');for(const [key,title] of [['reportAdd','Rapora ekle'],['reportOpen','Raporu aç'],['csvReport','CSV indir'],['xls','Excel indir'],['pdf','Yazdır / PDF']]){const b=button(title,()=>safe(()=>{api().reportAction(key);syncModal()}));b.id='report-'+key;row.append(b)}report.append(row);tools.append(report);
  }
  if(currentPage===46){const row=el('div',null,'person-actions'),b=button('CL referans verisi',()=>safe(()=>{api().openCL();syncModal()}));b.id='openCL';const delta=button('Swiss / Moshier fark tablosu',()=>safe(()=>{currentPage=-4;currentModule='Hesaplama Araçları';$('studioYTitle').textContent='Motor farkları';api().detailScreen('audit');renderStudyToolbar(true);renderStudio()}));delta.id='motorDifferences';row.append(b,delta);tools.append(row)}
+ if(isDial){
+  const row=tools.querySelector('.uranianScaleBar'),fold=el('details',null,'uranianStudyOptions');fold.id='uranianStudyOptions';fold.dataset.module=currentModule;fold.open=Boolean(foldOpen);
+  fold.append(el('summary','Analiz ayarları'));const content=el('div',null,'uranianStudyControls');
+  for(const node of [...tools.children])if(node!==row)content.append(node);
+  if(content.children.length){fold.append(content);tools.append(fold)}
+ }
  tools.hidden=!tools.children.length;
 }
 function renderStudio(){
@@ -442,7 +450,10 @@ function renderStudio(){
  if(currentPage===53){const old=$('studioYBody').querySelector('[data-text="rel"]')?.closest('.bar');if(old)old.hidden=true;}
  if(pairActive&&pairPages.has(currentPage))for(const panel of $('studioYBody').querySelectorAll('.partner17'))panel.hidden=true;
  if(firstStudioFocus){const t=firstStudioFocus;firstStudioFocus='';requestAnimationFrame(()=>jumpUranian(t));}
- if(currentPage===17){const oldScale=$('studioYBody').querySelector('#native-ui-urange');if(oldScale)oldScale.hidden=true;for(const b of $('studioYTools').querySelectorAll('[data-dial-scale]'))b.classList.toggle('active',Number(b.dataset.dialScale)===state.dial);
+ if(currentPage===17){const oldScale=$('studioYBody').querySelector('#native-ui-urange');if(oldScale)oldScale.hidden=true;
+ if(/^\d+(?:\.\d+)?° Kadran$/.test(currentModule))$('studioYTitle').textContent=state.dial+'° Kadran';
+ for(const b of $('studioYTools').querySelectorAll('[data-dial-scale]')){const active=Number(b.dataset.dialScale)===state.dial;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
+
  const pics=$('studioYBody').querySelector('#native-ui-gotoPics');if(pics)pics.onclick=e=>{e.stopPropagation();jumpUranian('pictures')};
  }
 }

@@ -285,6 +285,32 @@ const server=http.createServer((req,res)=>{
    await page.locator('#studioYChart').click();
   }
   console.log('PASS mobile natal navigation, birth details, numerical table, pinch, drag, reset and four dial routes');
+  // Physical-device regression: fixed header and toolbar must leave a fully visible dial.
+  for(const dims of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932}]){
+   await page.setViewportSize(dims);
+   await enter('Uranyen','360° Kadran');
+   const fold=page.locator('#uranianStudyOptions'),dial=page.locator('#studioYBody .dialViewport');
+   assert.equal(await fold.evaluate(e=>e.open),false);
+   const bounds=await dial.evaluate(e=>{
+    const r=e.getBoundingClientRect(),body=document.getElementById('studioYBody').getBoundingClientRect(),tools=document.getElementById('studioYTools').getBoundingClientRect();
+    return {top:r.top,bottom:r.bottom,bodyTop:body.top,bodyBottom:body.bottom,toolsBottom:tools.bottom,height:r.height,scrollWidth:document.documentElement.scrollWidth,width:innerWidth};
+   });
+   assert.ok(bounds.top>=bounds.bodyTop-1&&bounds.top>=bounds.toolsBottom-1&&bounds.bottom<=bounds.bodyBottom+1&&bounds.height>120&&bounds.scrollWidth<=bounds.width+1,JSON.stringify({dims,bounds}));
+   await page.locator('#studioYTools [data-dial-scale="45"]').click();
+   assert.equal(await page.locator('#studioYTitle').innerText(),'45° Kadran');
+   assert.equal(await page.locator('#studioYTools [aria-pressed=true]').innerText(),'45°');
+   assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen().dial),45);
+   await page.locator('#studioYTools [data-dial-scale="360"]').click();
+   assert.equal(await page.locator('#studioYTitle').innerText(),'360° Kadran');
+   assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen().dial),360);
+   await fold.locator(':scope > summary').click();
+   assert.ok(await page.locator('#studioTransitDetails summary').isVisible());
+   await fold.locator(':scope > summary').click();
+   assert.equal(await fold.evaluate(e=>e.open),false);
+   await page.locator('#studioYChart').click();
+  }
+  console.log('PASS full initial dial visibility, compact controls and live scale title at four physical viewport sizes');
+
   // Test the requested scrolling and standard mobile sizes without live network.
   await page.locator('#indicatorOptions').click();await page.locator('#settingsCats').getByRole('button',{name:'Kraliyet yıldızları',exact:true}).click();
   assert.equal(await page.locator('#settingsRows input[type=checkbox]').count(),4);assert.equal(await page.locator('#analysisPanel').isVisible(),false);assert.equal(await page.locator('#catalog').isVisible(),false);
