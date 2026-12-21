@@ -16,3 +16,9 @@ Stage 2 binds real transit date/time and UTC to the original run() function, rea
 - Mizaç Hesaplama projects the native A/B/C calculator, distinct from the historical theory card. Element, modality and graph cards project the respective native results, sharing the original persisted weights.
 - Native astrocartography and paran SVGs/controls; direct native atlas search and coordinates for relocation without altering the natal record; original rise/set calendar.
 - The automated suite validates the prior stages and the native source data, medical independent orbs, original HTML report download, exact charts, weight persistence and relocation.
+
+## Stage 5
+- Person library groups, notes, search, sorting and stable record IDs extend the original native case data. Edit/delete are explicit; group removal never deletes people.
+- Native-compatible AstroNova1 person archives merge validated records without replacing duplicates. Separate AstroNovaDL06C1 workspace backup contains saved people, analyses and supported preferences. It excludes transient run history, kernel files and unsaved work. Solar Fire selection routes to the original importer.
+- Native engine, zodiac, houses and lunar node preferences, chart/study orbs and persistent theme. Existing records retain their original calculation preferences.
+- Native comparison/CL/report controls in the approved shell. Actual Solar Fire and JPL external files and PDF print output require user fixtures/verification; no live Pages deployment.
