@@ -14,7 +14,43 @@
     state:()=>{requireReady();return {p:clone(p),name:caseName,mode,zone:calculatedZone,identity:$("chartOwner").textContent,engine:p.engine,slots:clone(snap())};},
     chart:()=>{requireReady();return $("wheel").querySelector("svg")?.outerHTML;},
     choose, openPage,
-    dial:i=>{requireReady();showDial(i);},
+    // Resolve the scale by value; R48 internally orders [90,22.5,45,360].
+    dial:degrees=>{requireReady();const i=scales.indexOf(Number(degrees));if(i<0)throw Error("Geçersiz kadran ölçeği.");showDial(i);},
+    screen:()=>({studio:!$("studio").hidden,page,dial:scales[cfg.dial]||90,orb,tab,mode}),
+    studyOrb:value=>{requireReady();const n=Number(value);if(!Number.isFinite(n)||n<0||n>15)throw Error("Orb 0–15° aralığında olmalı.");const input=$("orbs");if(!input)throw Error("Analiz ekranı açık değil.");input.value=n;input.dispatchEvent(new Event("change",{bubbles:true}));},
+    stationScreen:()=>{requireReady();openStudio(false);tab=1;detail();},
+    closeStation:()=>{if(tab===1){tab=0;detail();}},
+    transit:input=>{
+      requireReady();const previous=clone(snap()),studioOpen=!$("studio").hidden,oldPage=page,oldTab=tab;
+      try{
+        const date=String(input.date).trim(),time=String(input.time).trim(),offset=String(input.offset).trim();
+        jd(date,time,offset); // same native validation and time conversion as run()
+        const zone=calculatedZone;
+        if(zone){
+          const opts=timezoneChoices(date,time,zone);
+          if(!opts.includes(offset))throw Error("Transit için "+zone+" saat dilimine uygun UTC farkını seçin.");
+          zoneSelections.set(JSON.stringify([zone,"transit",date,time]),offset);
+        }
+        fields.transit.value=date;fields.tt.value=time;fields.tz.value=offset;
+        if(!run(false))throw Error("Transit hesaplanamadı.");
+        if(studioOpen){page=oldPage;go(oldPage);}else if(oldTab===1){tab=1;detail();}
+        return {date:p.transit,time:p.tt,offset:p.tz};
+      }catch(e){restore(previous,true);if(studioOpen)openPage(oldPage);else if(oldTab===1){tab=1;detail();}throw e;}
+    },
+    rings:()=>{
+      requireReady();if(!stacked())return null;
+      updateProfiles();return {order:orders[mode].slice(),options:[...chartNames,...ringProfiles.map(q=>"Arşiv · "+q.name+" · "+q.date)]};
+    },
+    setRing:(slot,index)=>{
+      requireReady();if(!stacked())throw Error("Çok halkalı harita açık değil.");
+      updateProfiles();slot=Number(slot);index=Number(index);
+      if(!Number.isInteger(slot)||slot<0||slot>=orders[mode].length||!Number.isInteger(index)||index<0||index>=chartNames.length+ringProfiles.length)throw Error("Geçersiz halka seçimi.");
+      replaceRing(orders[mode],slot,index);render();
+    },
+    swapRing:slot=>{
+      requireReady();slot=Number(slot);if(!stacked()||!Number.isInteger(slot)||slot<1||slot>=orders[mode].length)throw Error("Geçersiz halka sırası.");
+      replaceRing(orders[mode],slot,orders[mode][slot-1]);render();
+    },
     layers:()=>{requireReady();return layerCatalog().groups.map(g=>({title:g.title,entries:g.entries.filter(v=>!["hideHouses","hideAxes"].includes(v.key)).map(v=>({key:v.key,name:v.name,tag:v.tag,checked:layerKeys.includes(v.key)!==v.invert}))}));},
     layer:(key,checked)=>{requireReady();const v=layerCatalog().defs.get(key);if(!v)throw Error("Gösterge bulunamadı.");const keys=new Set(layerKeys);if(checked!==v.invert)keys.add(key);else keys.delete(key);saveLayers(keys);},
     resetLayers:()=>{$("layersReset").click();},
