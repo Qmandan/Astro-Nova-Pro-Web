@@ -87,6 +87,9 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const enterGroup=async name=>{await page.locator('#more').click();await page.locator('#categoryJump').getByRole('button',{name,exact:true}).click()};
   const enter=async(group,title)=>{await enterGroup(group);await page.locator('[data-module="'+title+'"]').click()};
   const leave=async()=>{await page.locator('#studioYChart').click();await page.locator('#moduleStudio[open]').waitFor({state:'hidden'})};
+  await enter('Haritalar','Transit');assert.equal((await screen()).mode,1);
+  await enter('Haritalar','Natal Harita');assert.equal((await screen()).mode,0);
+  assert.ok(await page.locator('#personInfoDetails').isVisible());
   await enter('Haritalar','Çift Harita');
   assert.equal((await screen()).mode,2);
   assert.equal(await page.locator('#chartWorkControls select[data-ring-slot]').count(),2);
@@ -540,7 +543,8 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.getByRole('button',{name:'Diğer haritalarda incele',exact:true}).click();
   assert.equal((await screen()).page,60);await leave();
   await page.locator('#analysisTabs').getByRole('button',{name:'Tablolar',exact:true}).click();
-  for(const [title,id] of [['Antisya',3],['Deklinasyon dışı',4]]){await page.getByRole('button',{name:title,exact:true}).click();assert.equal((await screen()).page,id);assert.ok(await page.locator('#studioYBody table').count()>0);await leave()}
+  assert.equal(await page.locator('.numericPositions tbody tr').count(),11);
+  for(const [title,id] of [['Açı matrisi',59],['Paralel ve kontraparalel',10]]){await page.getByRole('button',{name:title,exact:true}).click();assert.equal((await screen()).page,id);assert.ok(await page.locator('#studioYBody table').count()>0);await leave()}
   await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
   console.log('PASS real native aspect matrix, isolated patterns/shapes, advanced charts and missing natal tables');
   await enter('Öngörüler','Kesin Temaslar');
@@ -560,9 +564,9 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#studioYBody #native-ui-tol').selectOption('2');assert.equal(await native.locator('#tol').inputValue(),'2');
   await leave();
   await enter('Haritalar','Transit');
-  for(const [title,id] of [['Transit gökyüzü',19],['Transit ve natal',20]]){await page.locator('#chartWorkControls').getByRole('button',{name:title,exact:true}).click();assert.equal((await screen()).page,id);await leave()}
+  for(const [title,id] of [['Transit gökyüzü',19],['Transit ve natal',20]]){await enter('Haritalar','Transit');assert.equal((await screen()).mode,1);await page.locator('#chartWorkControls').getByRole('button',{name:title,exact:true}).click();assert.equal((await screen()).page,id);await leave()}
   console.log('PASS exact native transit/natal contact selection, motor-difference threshold and transit studies');
-  await enter('Öngörüler','Transit animasyonu');
+  await enter('Haritalar','Transit animasyonu');
   await page.locator('#native-ui-plusT').click();
   const frameBefore=Number(await native.locator('#scrub').inputValue());
   const pic=page.locator('#studioYBody .stackImg').first();await pic.scrollIntoViewIfNeeded();

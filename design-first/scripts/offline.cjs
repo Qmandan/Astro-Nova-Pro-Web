@@ -176,6 +176,33 @@ const server=http.createServer((req,res)=>{
   await page.locator('#studioYChart').click();
   assert.equal(networkRequests,requestsBefore,'offline feature audit reached server: '+JSON.stringify(requestLog.slice(requestsBefore)));
   console.log('PASS offline progression, houses, asteroids, temperament, exact contacts and saved study after cold restart');
+  // Mobile regression: synthetic multi-touch exercises the same event handlers
+  // in Chromium and WebKit; actual hardware gesture arbitration remains manual.
+  await enter('Haritalar','Transit');assert.equal((await state()).mode,1);
+  await enter('Haritalar','Natal Harita');assert.equal((await state()).mode,0);
+  assert.ok(await page.locator('#personInfoDetails').isVisible());
+  await page.locator('#analysisTabs').getByRole('button',{name:'Tablolar',exact:true}).click();
+  assert.equal(await page.locator('.numericPositions tbody tr').count(),11);
+  await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
+  await page.locator('#zoomIn').click();
+  const gesture=async(type,points)=>page.evaluate(({type,points})=>{
+   const chart=document.querySelector('#workspace .chart'),e=new Event(type,{bubbles:true,cancelable:true});
+   Object.defineProperty(e,'touches',{value:points.map(([clientX,clientY])=>({clientX,clientY}))});chart.dispatchEvent(e);
+  },{type,points});
+  await gesture('touchstart',[[100,100],[200,100]]);
+  await gesture('touchmove',[[60,100],[240,100]]);
+  await page.waitForFunction(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.chartZoom()>1.5);
+  await gesture('touchend',[]);
+  await gesture('touchstart',[[100,100]]);await gesture('touchmove',[[145,130]]);await gesture('touchend',[]);
+  assert.notEqual(await page.locator('#workspace .chart svg').evaluate(e=>e.style.translate),'');
+  await page.locator('#zoomReset').click();
+  assert.equal(await page.locator('#workspace .chart svg').evaluate(e=>e.style.translate),'');
+  for(const scale of ['360° Kadran','90° Kadran','45° Kadran','22.5° Kadran']){
+   await enter('Uranyen',scale);
+   assert.ok(await page.locator('#studioYBody svg').count()>0);
+   await page.locator('#studioYChart').click();
+  }
+  console.log('PASS mobile natal navigation, birth details, numerical table, pinch, drag, reset and four dial routes');
   // Test the requested scrolling and standard mobile sizes without live network.
   await page.locator('#indicatorOptions').click();await page.locator('#settingsCats').getByRole('button',{name:'Kraliyet yıldızları',exact:true}).click();
   assert.equal(await page.locator('#settingsRows input[type=checkbox]').count(),4);assert.equal(await page.locator('#analysisPanel').isVisible(),false);assert.equal(await page.locator('#catalog').isVisible(),false);
