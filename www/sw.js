@@ -1,4 +1,4 @@
-const CACHE = 'astro-nova-pwa-web-01';
+const CACHE = 'astro-nova-pwa-web-02';
 const ASSETS = ['./index.html','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png','./EPHEMERIS_LICENSE.txt','./pwa.js'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
