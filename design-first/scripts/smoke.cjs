@@ -48,7 +48,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#personForm [name=zone]').fill('Europe/London');
   await page.locator('#personForm [name=zone]').blur();
   await page.locator('#saveOpenPerson').click();
-  await page.locator('#personEditor:not([open])').waitFor();
+  await page.locator('#personEditor[open]').waitFor({state:'hidden'});
   assert.ok(await page.evaluate(()=>JSON.parse(localStorage.anCases).some(x=>x.name==='Tasarım testi')));
   console.log('PASS approved person form saves native record');
   assert.deepEqual(errors,[],'uncaught JS errors');
