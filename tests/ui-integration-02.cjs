@@ -30,6 +30,7 @@ const all=JSON.parse(run('JSON.stringify([...dl06cP2Catalog,...dl06cP2Tables].fl
 assert.deepEqual(all,Array.from({length:75},(_,i)=>i+1));
 assert.equal(run('dl06cP2Catalog.length'),13);
 assert.equal(run('dl06cP2Catalog[1][1].length'),24);
+assert.equal(run('dl06cP2Catalog[1][1][dl06cP2Catalog[1][1].findIndex(x=>x.key==="native:mode-1")+1].id'),61);
 assert.equal(run('dl06cP2Filter(dl06cP2Catalog,"Haritalar","solar return")[0][1][0].id'),21);
 assert.equal(run('dl06cP2Filter(dl06cP2Catalog,"Haritalar","dortlu")[0][1][0].id'),66);
 assert.equal(run('dl06cP2Catalog[1][1][0].key'),'native:mode-0');
