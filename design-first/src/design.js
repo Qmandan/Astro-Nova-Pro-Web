@@ -125,7 +125,8 @@ function projectElements(){
  }
  if(pieGroup&&mode!=='Grafikler')pieGroup.hidden=true;
  const controls=el('details',null,'elementWeights');controls.id='elementWeights';controls.open=elementWeightsOpen;
- controls.append(el('summary','Gösterge konumları ve ağırlıkları'));
+ const summary=el('summary','Gösterge konumları ve ağırlıkları');controls.append(summary);
+ summary.onclick=e=>{e.preventDefault();elementWeightsOpen=!controls.open;controls.open=elementWeightsOpen};
  controls.ontoggle=()=>{if(controls.isConnected)elementWeightsOpen=controls.open};
  // Native source note and inputs remain together, below the requested result.
  const children=[...root.children];const sourceNote=children.find(n=>n.matches('.note')),sourceLink=children.find(n=>n.matches('p')&&n.querySelector('a'));
@@ -231,6 +232,8 @@ function renderStudio(){
  if(currentPage===75){medProjection();return}
  if(currentPage===-1&&stationPending){if(!$('studioYBody').textContent.includes('tarama çalışıyor'))$('studioYBody').replaceChildren(el('p','Başlangıç tarihini, süreyi ve tarama adımını seçin.','muted'));return}
  const out=nativeDoc().getElementById(currentPage===-1?'detail':'out');if(!out)return;
+ // Preserve the actual fold state synchronously, including before the browser's toggle event.
+ if(currentPage===11&&$('moduleStudio').open&&$('elementWeights'))elementWeightsOpen=$('elementWeights').open;
  const replaced=mirror(out,$('studioYBody'),currentModule+'|'+currentPage);
  if(replaced&&currentPage===11)projectElements();
  if(currentPage===53){const old=$('studioYBody').querySelector('[data-text="rel"]')?.closest('.bar');if(old)old.hidden=true;}
