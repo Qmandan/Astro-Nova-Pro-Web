@@ -6,6 +6,11 @@ on:
   push:
     branches: [design-first-integration]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish tested design to GitHub Pages'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -90,3 +95,27 @@ jobs:
         with:
           name: AstroNovaPro-DL06C-stage6-menu-audit
           path: design-preview-menu-audit.json
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'
+    needs: [validate, webkit, menu-audit]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python design-first/scripts/build.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: design-preview
+      - name: Deploy tested release
+        id: deployment
+        uses: actions/deploy-pages@v4
