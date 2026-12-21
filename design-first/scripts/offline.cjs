@@ -177,6 +177,7 @@ const server=http.createServer((req,res)=>{
    await page.locator('#studioYChart').click();
   }
   await enter('Öngörüler','Kesin Temaslar');
+  await page.locator('#studioOptionsOpen').click();
   await page.locator('#contact-moving').selectOption('1');
   await page.locator('#contact-target').selectOption('0');
   await page.locator('#contact-angle').selectOption('90');
@@ -187,10 +188,12 @@ const server=http.createServer((req,res)=>{
   await page.locator('#studioYChart').click();
   await enter('Haritalar','Sekonder Progresyon');
   const studyName='Offline acceptance study';
+  await page.locator('#studioOptionsOpen').click();
   await page.locator('#studySaveDetails summary').click();
   await page.locator('#studySaveName').fill(studyName);
   await page.locator('#studySaveRun').click();
   assert.ok(await page.evaluate(name=>JSON.parse(localStorage.anCases).some(r=>r.name===name&&r.studio?.page===24),studyName));
+  await page.locator('#studioOptionsClose').click();
   await page.locator('#studioYChart').click();
   await page.close();
   page=await context.newPage();attach(page);await page.goto(url+'index.html',{waitUntil:'domcontentloaded'});await ready(page);
@@ -285,6 +288,61 @@ const server=http.createServer((req,res)=>{
    await page.locator('#studioYChart').click();
   }
   console.log('PASS mobile natal navigation, birth details, numerical table, pinch, drag, reset and four dial routes');
+  // Physical-device regression: fixed header and toolbar must leave a fully visible dial.
+  for(const dims of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932}]){
+   await page.setViewportSize(dims);
+   await enter('Uranyen','360° Kadran');
+   const fold=page.locator('#studioOptionsDialog'),dial=page.locator('#studioYBody .dialViewport');
+   assert.equal(await fold.evaluate(e=>e.open),false);
+   assert.equal(await page.locator('[data-module="360° Kadran"]').count(),1,'only the catalog tile owns the module selector');
+   const bounds=await dial.evaluate(e=>{
+    const r=e.getBoundingClientRect(),body=document.getElementById('studioYBody').getBoundingClientRect(),tools=document.getElementById('studioYTools').getBoundingClientRect();
+    return {top:r.top,bottom:r.bottom,bodyTop:body.top,bodyBottom:body.bottom,toolsBottom:tools.bottom,height:r.height,scrollWidth:document.documentElement.scrollWidth,width:innerWidth};
+   });
+   assert.ok(bounds.top>=bounds.bodyTop-1&&bounds.top>=bounds.toolsBottom-1&&bounds.bottom<=bounds.bodyBottom+1&&bounds.height>120&&bounds.scrollWidth<=bounds.width+1,JSON.stringify({dims,bounds}));
+   await page.locator('#studioYTools [data-dial-scale="45"]').click();
+   assert.equal(await page.locator('#studioYTitle').innerText(),'45° Kadran');
+   assert.equal(await page.locator('#studioYTools [aria-pressed=true]').innerText(),'45°');
+   assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen().dial),45);
+   await page.locator('#studioYTools [data-dial-scale="360"]').click();
+   assert.equal(await page.locator('#studioYTitle').innerText(),'360° Kadran');
+   assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen().dial),360);
+   await page.locator('#studioOptionsOpen').click();
+   assert.equal(await fold.evaluate(e=>e.open),true);
+   assert.ok(await page.locator('#studioTransitDetails summary').isVisible());
+   await page.locator('#studioOptionsClose').click();
+   assert.equal(await fold.evaluate(e=>e.open),false);
+   await page.locator('#studioYChart').click();
+  }
+  console.log('PASS full initial dial visibility, compact controls and live scale title at four physical viewport sizes');
+
+  // Shared analysis toolbar must not consume mobile result space.
+  for(const dims of [{width:360,height:640},{width:390,height:844}]){
+   await page.setViewportSize(dims);
+   await enter('Haritalar','Sekonder Progresyon');
+   const popup=page.locator('#studioOptionsDialog'),result=page.locator('#studioYBody');
+   const before=await result.evaluate(e=>({height:e.clientHeight,overflow:getComputedStyle(e).overflowY,scrollHeight:e.scrollHeight}));
+   assert.ok(before.height>=dims.height*.6&&before.overflow==='auto',JSON.stringify({dims,before}));
+   assert.equal(await popup.evaluate(e=>e.open),false);
+   for(const id of ['studioTransitDetails','studioOrbDetails','studySaveDetails','studioReportDetails'])assert.equal(await page.locator('#'+id).isVisible(),false,id);
+   await page.locator('#studioOptionsOpen').click();
+   assert.equal(await popup.evaluate(e=>e.open),true);
+   for(const id of ['studioTransitDetails','studioOrbDetails','studySaveDetails','studioReportDetails'])assert.equal(await page.locator('#'+id).isVisible(),true,id);
+   assert.equal(await result.evaluate(e=>e.clientHeight),before.height);
+   const box=await popup.boundingBox();assert.ok(box.y>=0&&box.y+box.height<=dims.height+1);
+   await page.locator('#studioOptionsClose').click();
+   assert.equal(await popup.evaluate(e=>e.open),false);
+   await page.locator('#studioOptionsOpen').click();
+   await page.locator('#studioOrbDetails summary').click();
+   const orb=page.locator('#studioOrbDetails input'),value=await orb.inputValue();
+   await orb.fill(value);
+   await page.locator('#studioOrbDetails').getByRole('button',{name:'Orbu uygula'}).click();
+   assert.equal(await popup.evaluate(e=>e.open),false);
+   if(before.scrollHeight>before.height){assert.ok(await result.evaluate(e=>{e.scrollTop=e.scrollHeight;return e.scrollTop>0}));}
+   await page.locator('#studioYChart').click();
+  }
+  console.log('PASS common modal controls and independent mobile result scrolling');
+
   // Test the requested scrolling and standard mobile sizes without live network.
   await page.locator('#indicatorOptions').click();await page.locator('#settingsCats').getByRole('button',{name:'Kraliyet yıldızları',exact:true}).click();
   assert.equal(await page.locator('#settingsRows input[type=checkbox]').count(),4);assert.equal(await page.locator('#analysisPanel').isVisible(),false);assert.equal(await page.locator('#catalog').isVisible(),false);

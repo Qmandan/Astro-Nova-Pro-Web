@@ -325,3 +325,39 @@ body{height:100dvh;min-height:0;max-height:100dvh;overflow:hidden}
 .archivePreviewGrid dd{font-variant-numeric:tabular-nums;font-weight:600;color:var(--accent);text-align:right}
 .archivePreview h3{margin:14px 0 6px;font-size:14px}
 .archivePreview ul{padding-inline-start:20px;margin:5px 0}
+
+/* Physical-device Uranyen correction: compact navigation, scale first, optional controls. */
+#moduleStudio[data-uranian] #studioYTools{padding:6px;margin:4px 8px;max-height:min(44dvh,400px);flex:none}
+#moduleStudio[data-uranian] #studioYTools .uranianScaleBar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;overflow:visible;margin:0}
+#moduleStudio[data-uranian] .uranianScaleBar button{min-width:0;min-height:36px;padding:5px 2px}
+@media (max-width:700px), (max-width:950px) and (orientation:landscape) and (max-height:500px){
+ #studioYHead{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;padding:7px 10px;flex:none}
+ #studioYHead h2{grid-row:1;grid-column:1/-1;min-width:0;font-size:16px;line-height:1.2}
+ #studioYHead button{grid-row:2;width:100%;min-width:0;min-height:34px;padding:5px 4px;font-size:12px;white-space:normal}
+ #studioYBack{grid-column:1}#studioYChart{grid-column:2}
+ #moduleStudio[data-uranian] #studioYBody{padding:6px 8px;overscroll-behavior:contain}
+ #moduleStudio[data-uranian] .dialViewport{max-width:min(640px,max(130px,calc(100dvh - 290px)))}
+ #moduleStudio[data-uranian] .dialViewport + .tabs{margin:4px 0}
+ #moduleStudio[data-uranian] .dialViewport + .tabs button{min-height:34px;padding:4px 8px}
+}
+
+/* All modules: common analysis controls are modal, not fixed result-area content. */
+#studioOptionsOpen{width:100%;min-height:36px;padding:6px 10px;font-size:13px;margin:0}
+#studioYTools .tabs + #studioOptionsOpen{margin-top:5px}
+#studioOptionsDialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(500px,94vw);max-width:94vw;max-height:85dvh;padding:0;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#studioOptionsDialog[open]{display:flex;flex-direction:column}
+#studioOptionsDialog::backdrop{background:rgba(0,0,0,.55)}
+#studioOptionsDialog .studioOptionsHead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);flex:none}
+#studioOptionsDialog .studioOptionsHead h3{margin:0;font-size:16px}
+#studioOptionsDialog .studioOptionsHead button{flex:none;min-height:34px;padding:6px 10px}
+#studioOptionsDialog .studioOptionsBody{padding:10px;min-height:0;overflow:auto;overscroll-behavior:contain}
+#studioOptionsDialog .studioOptionsBody>details{margin:7px 0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#studioOptionsDialog .studioOptionsBody>details>summary{min-height:40px;padding:9px 10px;box-sizing:border-box}
+#studioOptionsDialog .studioOptionsBody>details>summary::before{content:'☷';color:var(--accent);flex:none}
+#studioOptionsDialog .studioOptionsBody>details> :not(summary){margin:8px 10px}
+#studioOptionsDialog .workToolbar{flex-wrap:wrap}
+#studioYBody{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+@media (max-width:700px), (max-width:950px) and (orientation:landscape) and (max-height:500px){#studioYBody{flex:1 1 0}}
+#moduleStudio #studioYTools{flex:0 0 auto}
+
+#studioOptionsDialog:not([open]){display:none!important}

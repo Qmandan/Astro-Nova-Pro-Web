@@ -166,6 +166,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   console.log('PASS native secondary progression recalculates from age');
   await leave();
   await enter('Öngörüler','Durağanlıklar');
+  await page.locator('#studioOptionsOpen').click();
   await page.locator('#stationDuration').selectOption('7');
   await page.locator('#stationRun').click();
   await page.locator('#studioYBody #native-ui-days').waitFor({timeout:180000});
@@ -264,11 +265,13 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#studioYBody [data-rect-edit]').first().waitFor();
   await page.locator('#studioYBody #native-ui-rectScan').click();
   await page.locator('#native-ui-ranked').getByText('Kesin saatli olay yok; belirsiz olaylar puanlanmaz.').waitFor();
+  await page.locator('#studioOptionsOpen').click();
   await page.locator('#studySaveDetails summary').click();
   await page.locator('#studySaveName').fill('Rektifikasyon kayıt testi');
   await page.locator('#studySaveRun').click();
   assert.equal(await page.locator('#studySaveStatus').innerText(),'Analiz bu cihazdaki arşive kaydedildi.');
   assert.ok(await page.evaluate(()=>JSON.parse(localStorage.anCases).some(x=>x.name==='Rektifikasyon kayıt testi'&&x.studio.page===69&&x.studio.cfg.life[0].what==='Deneme olay kaydı'&&x.studio.cfg.life[0].eligible===false)));
+  await page.locator('#studioOptionsClose').click();
   await leave();
   await enter('Kişiler','Analiz Arşivi');
   await page.locator('.archiveStudy').filter({hasText:'Rektifikasyon kayıt testi'}).click();
@@ -433,6 +436,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   console.log('PASS original astrocartography lines, planet selector, native paran navigation and results');
   const birthBefore=(await state()).p;
   await enter('Astrocoğrafya','Yer Değiştirme');
+  await page.locator('#studioOptionsOpen').click();
   await page.locator('#relocationDetails summary').click();
   await page.locator('#relocationSearch').fill('Paris');
   await page.locator('.relocationResults button').filter({hasText:'Paris'}).first().waitFor();
@@ -594,9 +598,11 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#closeDetail').click();await leave();
   await enter('Araçlar','Ev sistemi karşılaştırması');
   assert.ok(await page.locator('#studioYBody table').count()>0);
-  await page.locator('#studioYTools details').filter({hasText:'Analiz raporu'}).locator('summary').click();
+  await page.locator('#studioOptionsOpen').click();
+  await page.locator('#studioReportDetails summary').click();
   const reportPending=page.waitForEvent('download');await page.locator('#report-csvReport').click();const csvReportFile=await reportPending;
   assert.ok(fs.readFileSync(await csvReportFile.path(),'utf8').length>100);
+  await page.locator('#studioOptionsClose').click();
   await leave();
   await enter('Araçlar','Zodyak karşılaştırması');assert.ok(await page.locator('#studioYBody table').count()>0);await leave();
   await enter('Araçlar','JPL ve Swiss karşılaştırması');await page.locator('#native-ui-kernelInput').waitFor();await leave();
@@ -645,6 +651,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
   console.log('PASS real native aspect matrix, isolated patterns/shapes, advanced charts and missing natal tables');
   await enter('Öngörüler','Kesin Temaslar');
+  await page.locator('#studioOptionsOpen').click();
   await page.locator('#contact-moving').selectOption('1');
   await page.locator('#contact-target').selectOption('0');
   await page.locator('#contact-angle').selectOption('90');
