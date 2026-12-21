@@ -171,3 +171,24 @@ main[hidden],section[hidden],form[hidden]{display:none!important}
 #settingsRows .optionRow{display:flex;gap:12px;align-items:center}
 #settingsRows input[type=checkbox]{accent-color:var(--accent)}
 #settingsRows .native-work{overflow:visible}#settingsRows button{margin:4px 0}
+
+/* Design-first working controls; shared by chart and analysis, isolated from native styling. */
+#chartWorkControls,#studioYTools{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:8px;margin:6px 0;flex:none;min-width:0}
+#chartWorkControls[hidden],#studioYTools[hidden]{display:none!important}
+.workToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.workToolbar button{flex:none}
+.workForm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}
+.workForm label{min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.workForm input,.workForm select,.workToolbar input,.ringControls select{width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit}
+.workForm .workApply,.workForm .workNotice{grid-column:1/-1}
+.workNotice{font-size:12px;color:var(--muted);margin:0}
+.ringControls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.ringControls label{font-size:12px;min-width:0;color:var(--muted)}
+.ringControls button{width:100%;margin-top:4px}
+#studioYTools .tabs{margin:0 0 6px;overflow-x:auto;flex-wrap:nowrap}
+#studioYTools .tabs button{white-space:nowrap}
+#studioYBody .native-work .twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:8px}
+#studioYBody .native-work table{min-width:100%;width:max-content;max-width:none}
+#studioYBody .native-work svg{max-width:100%;height:auto;display:block}
+#workspace.anp-fullscreen #chartWorkControls,#workspace:fullscreen #chartWorkControls{display:none!important}
+@media(max-width:520px){#studioYTools{padding:7px;margin:4px 0}.workForm input,.workForm select{padding:6px}.ringControls{grid-template-columns:repeat(2,minmax(0,1fr))}}
