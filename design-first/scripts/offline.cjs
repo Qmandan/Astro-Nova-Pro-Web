@@ -4,9 +4,10 @@ const root=path.resolve('design-preview'),prefix='/Astro-Nova-Pro-Web/',webKit=p
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.txt':'text/plain','.wasm':'application/wasm'};
 const originalSW=fs.readFileSync(path.join(root,'sw.js'),'utf8'),release=/const RELEASE = '([^']+)'/.exec(originalSW)[1];
 let version=release,networkRequests=0,legacyRelease=false;
+const requestLog=[];
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith(prefix)){res.writeHead(404).end();return}
- networkRequests++;const rel=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html',base=legacyRelease?path.resolve('www'):root,f=path.resolve(base,rel);
+ networkRequests++;requestLog.push({path:url.pathname,method:req.method,agent:req.headers['user-agent'],destination:req.headers['sec-fetch-dest']});const rel=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html',base=legacyRelease?path.resolve('www'):root,f=path.resolve(base,rel);
  if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}
  res.setHeader('Content-Type',mime[path.extname(f)]||'application/octet-stream');res.setHeader('Cache-Control','no-store');
  if(version!==release&&['sw.js','pwa.js'].includes(rel)){res.end(fs.readFileSync(f,'utf8').replaceAll(release,version));return}
@@ -170,7 +171,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('.archiveStudy').filter({hasText:studyName}).click();
   assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen().page),24);
   await page.locator('#studioYChart').click();
-  assert.equal(networkRequests,requestsBefore,'offline feature audit reached server');
+  assert.equal(networkRequests,requestsBefore,'offline feature audit reached server: '+JSON.stringify(requestLog.slice(requestsBefore)));
   console.log('PASS offline progression, houses, asteroids, temperament, exact contacts and saved study after cold restart');
   // Test the requested scrolling and standard mobile sizes without live network.
   await page.locator('#indicatorOptions').click();await page.locator('#settingsCats').getByRole('button',{name:'Kraliyet yıldızları',exact:true}).click();
