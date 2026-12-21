@@ -426,7 +426,12 @@ function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');if(!['A�
  else if(analysis==='Açılar'){d.append(button('Açı matrisi',()=>safe(()=>openNativePage(59,'Açı matrisi'))),button('Paralel ve kontraparalel',()=>safe(()=>openNativePage(10,'Paralel açılar'))))}
  else {
  const table=el('table',null,'numericPositions'),head=el('thead'),hr=el('tr');for(const title of ['Gezegen','Konum'])hr.append(el('th',title));head.append(hr);table.append(head);const body=el('tbody');for(const p of api().chartData()){const row=el('tr'),value=el('td');value.innerHTML=p.position;row.append(el('td',p.glyph+' '+p.name),value);body.append(row)}table.append(body);d.append(table);
- for(const [n,id] of [['Açı matrisi',59],['Paralel ve kontraparalel',10],['Element ve nitelik puanları',11],['Almuten Figuris puanları',13],['Kura noktaları dereceleri',6]])d.append(button(n,()=>safe(()=>openNativePage(id,n))));
+ for(const [title,items] of [
+ ['Açılar ve deklinasyon',[['Açı matrisi',59],['Paralel ve kontraparalel',10]]],
+ ['Elementler ve nitelikler',[['Element ve nitelik puanları',11]]],
+ ['Geleneksel hesaplamalar',[['Almuten Figuris puanları',13],['Nokta Almuten’i',14],['Karşılıklı ağırlama',15],['Kura noktaları dereceleri',6]]]
+ ]){const section=el('details',null,'numericGroup');section.open=true;section.append(el('summary',title));const links=el('div',null,'numericLinks');for(const [n,id] of items)links.append(button(n,()=>safe(()=>openNativePage(id,n))));section.append(links);d.append(section)}
+
  }
 }
 function openNativePage(i,title){currentPage=i;currentModule=title;api().openPage(i);$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();$('moduleStudio').showModal()}
