@@ -121,6 +121,28 @@ function setupDialViewport(svg){
  for(const type of ['touchend','touchcancel'])host.addEventListener(type,()=>{start=drag=null});apply();
 }
 
+
+function styleModuleSections(root){
+ for(const d of root.querySelectorAll('details')){
+  if(d.classList.contains('anpSection'))continue;
+  const summary=d.querySelector(':scope > summary');if(!summary)continue;
+  d.classList.add('anpSection');summary.classList.add('anpSectionTitle');
+  const content=el('div',null,'anpSectionContent');
+  for(const child of [...d.childNodes])if(child!==summary)content.append(child);
+  d.append(content);
+ }
+}
+function prioritizeDial(root){
+ const wheel=root.querySelector('.dialViewport')?.closest('.twocol');if(!wheel)return;
+ const parent=wheel.parentElement;if(parent.dataset.dialLayout)return;parent.dataset.dialLayout='1';
+ const settings=el('details',null,'anpDialSettings'),summary=el('summary','Kadran ayarları ve analizler');
+ settings.append(summary);
+ const before=[...parent.childNodes].slice(0,[...parent.childNodes].indexOf(wheel));
+ for(const node of before){if(node.nodeType===1&&node.classList.contains('northInfo'))continue;settings.append(node)}
+ wheel.after(settings);
+ styleModuleSections(parent);
+}
+
 function mirror(root,dest,variant=''){
  const markup=root.outerHTML,cached=mirrorCache.get(dest);
  // Native form values change as properties, not necessarily as DOM attributes.
@@ -277,7 +299,7 @@ function jumpUranian(target){
  if(target==='hypothetical'){node=body.querySelector('[data-u="uh"]')?.closest('label');}
  else if(target==='exact'){node=[...body.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent.includes('Kesin transit temasları · ayarlar'));}
  else node=body.querySelector('#native-ui-'+target);
- if(node){if(node.tagName==='DETAILS'){node.open=true;const original=mirrorMap.get(node);if(original)original.open=true;}node.scrollIntoView({block:'start'})}
+ if(node){for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;if(node.tagName==='DETAILS'){node.open=true;const original=mirrorMap.get(node);if(original)original.open=true;}node.scrollIntoView({block:'start'})}
 }
 function renderStudyToolbar(force=false){
  const tools=$('studioYTools'),state=api().screen(),p=api().state().p;
@@ -331,6 +353,7 @@ function renderStudio(){
  // Preserve the actual fold state synchronously, including before the browser's toggle event.
  if(currentPage===11&&$('moduleStudio').open&&$('elementWeights'))elementWeightsOpen=$('elementWeights').open;
  const replaced=mirror(out,$('studioYBody'),currentModule+'|'+currentPage);
+ if(replaced){if(currentPage===17)prioritizeDial($('studioYBody'));styleModuleSections($('studioYBody'));}
  if(replaced&&currentPage===11)projectElements();
  if(currentPage===-3){const bar=$('studioYBody').querySelector('.bar');if(bar)bar.hidden=true}
  if(currentPage===68){for(const id of ['backup','restoreFile','readbackup']){const n=$('studioYBody').querySelector('#native-ui-'+id);if(n)n.hidden=true}}
