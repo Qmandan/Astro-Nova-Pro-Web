@@ -65,15 +65,21 @@ document.addEventListener('submit',e=>{for(const t of e.target.querySelectorAll(
 
 function currentTransit(){const now=new Date(),state=api().state(),zone=state.zone||Intl.DateTimeFormat().resolvedOptions().timeZone;const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));const date=parts.day+'.'+parts.month+'.'+parts.year,time=parts.hour+':'+parts.minute+':'+parts.second;const local=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second),mins=Math.round((local-now.getTime())/60000),abs=Math.abs(mins),offset=(mins<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');return {date,time,offset}}
 function transitForm(onApplied){
- const state=api().state(),form=el('form',null,'workForm'), inputs={};
- for(const [key,title,value] of [['date','Hedef / transit tarihi',state.p.transit],['time','Saat',state.p.tt],['offset','UTC farkı',state.p.tz]]){const l=el('label',title),input=el('input');input.name=key;input.value=value;input.required=true;input.autocomplete='off';if(key==='date')input.placeholder='GG.AA.YYYY';if(key==='time')input.placeholder='SS:DD:SS';if(key==='offset')input.placeholder='+03:00';l.append(input);inputs[key]=input;form.append(l)}
+ const state=api().state(),form=el('form',null,'workForm transitForm'), inputs={};
+ for(const [key,title,value] of [['date','Tarih',state.p.transit],['time','Saat',state.p.tt],['offset','UTC farkı',state.p.tz]]){const l=el('label',title),input=el('input');input.name=key;l.dataset.transitField=key;input.value=value;input.required=true;input.autocomplete='off';if(key==='date')input.placeholder='GG.AA.YYYY';if(key==='time')input.placeholder='SS:DD:SS';if(key==='offset')input.placeholder='+03:00';l.append(input);inputs[key]=input;form.append(l)}
  const notice=el('p',state.zone?'Saat dilimi: '+state.zone:'UTC farkını elle girin.','workNotice');notice.setAttribute('role','status');form.append(notice);
- const apply=el('button','Hesapla','workApply');apply.type='submit';form.append(apply);const nowButton=button('Şimdi',()=>{const n=currentTransit();for(const k of ['date','time','offset'])inputs[k].value=n[k];form.requestSubmit()});nowButton.type='button';form.append(nowButton);
+ const actions=el('div',null,'transitActions'),apply=el('button','Hesapla','workApply');apply.type='submit';actions.append(apply);
+ const nowButton=button('Güncel zamana dön',()=>{const n=currentTransit();for(const k of ['date','time','offset']){inputs[k].value=n[k];inputs[k].setCustomValidity('')}apply.disabled=false;form.requestSubmit()},'transitNow');actions.append(nowButton);form.append(actions);
+ // The selected instant is a snapshot, not a live ticker. Offer reset only
+ // after editing it or when that snapshot is no longer current.
+ const updateReset=()=>{const d=normalizeDateTime(inputs.date.value,'date'),t=normalizeDateTime(inputs.time.value,'time'),offset=inputs.offset.value.trim();const instant=d&&t&&/^[+-]\d{2}:\d{2}$/.test(offset)?Date.parse(d.split('.').reverse().join('-')+'T'+t+offset):NaN;nowButton.hidden=Number.isFinite(instant)&&Math.abs(Date.now()-instant)<=60000};
+ form.addEventListener('input',updateReset);form.addEventListener('change',updateReset);form.addEventListener('focusin',updateReset);form.addEventListener('transit-refresh',updateReset);updateReset();
  const offsetChoices=()=>{if(!state.zone)return;try{const a=api().offsets(inputs.date.value,inputs.time.value,state.zone);if(a.length===1)inputs.offset.value=a[0];notice.textContent=a.length===1?state.zone+' · UTC'+a[0]:a.length?'Çakışan saat · '+a.join(' veya '):'Atlanan yerel saat. Başka saat seçin.';apply.disabled=!a.length}catch{notice.textContent='Geçerli tarih ve saat girin.';apply.disabled=true;return}};
  inputs.date.onchange=inputs.time.onchange=offsetChoices;
  form.onsubmit=e=>{e.preventDefault();safe(()=>{if(currentPage===-1){api().closeStation();stationPending=true;}if(currentPage===-3||currentPage===-4){api().closeDetailScreen();contactPending=true;}api().transit({date:inputs.date.value,time:inputs.time.value,offset:inputs.offset.value});activeSlot();onApplied?.();refreshChart();renderAnalysis();})};
  return form;
 }
+document.addEventListener('toggle',e=>{if(e.target instanceof HTMLDetailsElement&&e.target.open)e.target.querySelector(':scope > .transitForm')?.dispatchEvent(new Event('transit-refresh'))},true);
 function renderChartControls(state=api().state()){
  const holder=$('chartWorkControls'),r=api().rings();
  const key=JSON.stringify([state.mode,state.p.transit,state.p.tt,state.p.tz,state.zone,r]);
@@ -408,7 +414,7 @@ function mountStudioOptions(tools,controls){
  const head=el('div',null,'studioOptionsHead'),title=el('h3','Analiz araçları');title.id='studioOptionsTitle';
  const close=button('Kapat',()=>popup.close());close.id='studioOptionsClose';head.append(title,close);
  const body=el('div',null,'studioOptionsBody');body.append(...controls);popup.append(head,body);
- const trigger=button('Analiz araçları',()=>{if(!popup.open)popup.showModal()});trigger.id='studioOptionsOpen';trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-controls',popup.id);
+ const trigger=button('Analiz araçları',()=>{if(!popup.open){popup.showModal();for(const f of popup.querySelectorAll('.transitForm'))f.dispatchEvent(new Event('transit-refresh'))}});trigger.id='studioOptionsOpen';trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-controls',popup.id);
  tools.append(trigger,popup);
 }
 function renderStudyToolbar(force=false){

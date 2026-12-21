@@ -139,6 +139,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal((await screen()).mode,1);
   assert.equal(await page.locator('#chartTransitDetails').evaluate(e=>e.open),true);
   const current=await page.evaluate(()=>{const p=document.querySelector('#nativeRuntime').contentWindow.AstroNative.state().p;const [d,m,y]=p.transit.split('.');return Date.parse(y+'-'+m+'-'+d+'T'+p.tt+p.tz)});assert.ok(Math.abs(Date.now()-current)<120000,'Transit must initialize to current instant');
+  assert.equal(await page.locator('#chartWorkControls .transitNow').isVisible(),false,'current transit must not show redundant reset');
   await page.locator('#chartWorkControls input[name=date]').fill('31022001');
   await page.locator('#chartWorkControls input[name=date]').blur();assert.equal(await page.locator('#chartWorkControls input[name=date]').evaluate(e=>e.validity.valid),false);
   await page.locator('#chartWorkControls input[name=date]').fill('01022001');
@@ -148,6 +149,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#chartWorkControls button.workApply').click();
   assert.equal((await state()).p.transit,'01.02.2001');
   assert.equal((await state()).p.tt,'11:30:00');
+  assert.equal(await page.locator('#chartWorkControls .transitNow').isVisible(),true,'manual historical transit must retain a reset action');
   assert.equal(await page.locator('#workspace .chart svg').evaluate(x=>x.outerHTML),await native.locator('#wheel svg').evaluate(x=>x.outerHTML));
   console.log('PASS real transit date/time calculation and exact wheel');
   await enter('Haritalar','Dörtlü Harita');

@@ -365,3 +365,12 @@ body{height:100dvh;min-height:0;max-height:100dvh;overflow:hidden}
 /* Provenance is secondary to the module's working results, without hiding it. */
 #studioYBody .moduleProvenance{margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--line);min-width:0}
 #studioYBody .provenanceBadges{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+
+/* Compact, aligned transit controls; the reset action only appears when useful. */
+.transitForm{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,.9fr);align-items:start}
+.transitForm label{gap:4px}
+.transitForm .transitActions{grid-column:1/-1;display:flex;gap:7px;align-items:stretch}
+.transitForm .transitActions button{flex:1 1 0;min-width:0;padding:8px 5px;font-size:13px;white-space:normal}
+.transitForm .transitNow[hidden]{display:none!important}
+.transitForm input{font-size:14px}
+@media(max-width:360px){.transitForm{grid-template-columns:repeat(2,minmax(0,1fr))}.transitForm [data-transit-field=date]{grid-column:1/-1}}

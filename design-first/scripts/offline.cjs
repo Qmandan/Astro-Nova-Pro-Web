@@ -313,6 +313,18 @@ const server=http.createServer((req,res)=>{
    await page.locator('#studioOptionsOpen').click();
    assert.equal(await fold.evaluate(e=>e.open),true);
    assert.ok(await page.locator('#studioTransitDetails summary').isVisible());
+   await page.locator('#studioTransitDetails summary').click();
+   const form=page.locator('#studioTransitDetails .transitForm');
+   assert.ok(await form.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'transit form must fit mobile width');
+   if(dims.width===360){
+    await form.locator('[name=date]').fill('01.01.2000');
+    assert.ok(await form.locator('.transitNow').isVisible());
+    await form.locator('.transitNow').click();
+    assert.equal(await fold.evaluate(e=>e.open),false,'reset applies current instant and closes options');
+    await page.locator('#studioOptionsOpen').click();
+    await page.locator('#studioTransitDetails summary').click();
+    assert.equal(await form.locator('.transitNow').isVisible(),false);
+   }
    await page.locator('#studioOptionsClose').click();
    assert.equal(await fold.evaluate(e=>e.open),false);
    await page.locator('#studioYChart').click();
