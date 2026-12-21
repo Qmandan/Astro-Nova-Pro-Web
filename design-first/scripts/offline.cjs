@@ -1,0 +1,86 @@
+const {chromium,webkit}=require('playwright');
+const fs=require('fs'),path=require('path'),http=require('http'),assert=require('node:assert/strict');
+const root=path.resolve('design-preview'),prefix='/Astro-Nova-Pro-Web/',webKit=process.argv.includes('--webkit');
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.txt':'text/plain','.wasm':'application/wasm'};
+const originalSW=fs.readFileSync(path.join(root,'sw.js'),'utf8'),release=/const RELEASE = '([^']+)'/.exec(originalSW)[1];
+let version=release,networkRequests=0;
+const server=http.createServer((req,res)=>{
+ const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith(prefix)){res.writeHead(404).end();return}
+ networkRequests++;const rel=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html',f=path.resolve(root,rel);
+ if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}
+ res.setHeader('Content-Type',mime[path.extname(f)]||'application/octet-stream');res.setHeader('Cache-Control','no-store');
+ if(version!==release&&['sw.js','pwa.js'].includes(rel)){res.end(fs.readFileSync(f,'utf8').replaceAll(release,version));return}
+ if(version!==release&&rel==='index.html'){res.end(fs.readFileSync(f,'utf8').replace('</head>','<meta name="test-update" content="v2"></head>'));return}
+ fs.createReadStream(f).pipe(res);
+});
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const browser=await (webKit?webkit:chromium).launch(webKit?{headless:true}:{channel:'chrome',headless:true});
+ const url='http://127.0.0.1:'+server.address().port+prefix;
+ try{
+  const context=await browser.newContext({viewport:{width:430,height:932},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  const errors=[];const attach=p=>{p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());p.setDefaultTimeout(60000)};
+  let page=await context.newPage();attach(page);
+  const ready=async p=>{await p.locator('html[data-engine=ready]').waitFor({timeout:120000});await p.locator('#offlineStatus[data-state=ready]').waitFor({state:'attached',timeout:120000})};
+  await page.goto(url,{waitUntil:'domcontentloaded'});await ready(page);
+  assert.ok(await page.evaluate(()=>!!navigator.serviceWorker.controller));
+  const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'),'utf8'));
+  assert.equal(manifest.id,'./');assert.equal(manifest.scope,'./');assert.equal(manifest.display,'standalone');
+  assert.ok(manifest.icons.length>=2);
+  const cached=await page.evaluate(async()=>{const keys=await caches.keys(),key=keys.find(k=>k.startsWith('astro-nova-dl06c:'));const c=await caches.open(key);return (await c.keys()).map(r=>new URL(r.url).pathname)});
+  for(const name of ['index.html','runtime.html','design.css','design.js','catalog.js','pwa.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'])assert.ok(cached.includes(prefix+name),'not cached '+name);
+  console.log('PASS installed scope, original manifest identity/icons and complete versioned offline release');
+  const native=()=>page.frameLocator('#nativeRuntime');const state=()=>page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.state());
+  async function createPerson(name,city){
+   await page.locator('#personInfoOpen').click();await page.locator('#infoTab').click();
+   const f=page.locator('#personForm');await f.locator('[name=name]').fill(name);await f.locator('[name=date]').fill('01.01.2000');await f.locator('[name=time]').fill('12:00:00');await f.locator('[name=timeAccuracy]').selectOption('exact');await f.locator('[name=place]').fill(city);
+   await page.locator('#cityResults button').first().waitFor();await page.locator('#cityResults button').filter({hasText:new RegExp(city,'i')}).first().click();
+   await page.locator('#saveOpenPerson').click();await page.locator('#personEditor[open]').waitFor({state:'hidden'});assert.equal((await state()).name,name);
+  }
+  await createPerson('Çevrimdışı arşiv','London');
+  const orig=(await state()).p;
+  // A genuinely cold navigation under the GitHub Pages subdirectory, with
+  // browser network disabled. The iframe runtime must be served, not index.html.
+  await page.close();const requestsBefore=networkRequests;await context.setOffline(true);
+  page=await context.newPage();attach(page);await page.goto(url+'index.html',{waitUntil:'domcontentloaded'});await ready(page);
+  assert.equal(networkRequests,requestsBefore);
+  assert.equal(await page.locator('#nativeRuntime').count(),1);assert.equal(await native().locator('#wheel svg').count(),1);
+  assert.equal(await native().locator('#nativeRuntime').count(),0,'recursive runtime');
+  await page.locator('#personInfoOpen').click();const saved=page.locator('.personCard').filter({hasText:'Çevrimdışı arşiv'});
+  await saved.getByRole('button',{name:'A · Haritayı Aç',exact:true}).click();
+  assert.equal((await state()).p.date,orig.date);assert.equal((await state()).name,'Çevrimdışı arşiv');
+  assert.equal(await page.locator('#workspace .chart svg').evaluate(x=>x.outerHTML),await native().locator('#wheel svg').evaluate(x=>x.outerHTML));
+  await createPerson('İnternetsiz yeni kişi','Paris');
+  assert.equal((await state()).p.engine,'Swiss Eph.');
+  async function enter(group,title){await page.locator('#more').click();await page.locator('#categoryJump').getByRole('button',{name:group,exact:true}).click();await page.locator('[data-module="'+title+'"]').click()}
+  await enter('Ayarlar','Hesaplama Motoru');await page.locator('#pref-engine').selectOption('Moshier');await page.locator('#prefApply').click();await page.locator('#detail[open]').waitFor({state:'hidden'});assert.equal((await state()).p.engine,'Moshier');
+  await page.locator('.mobile-nav [data-screen="Haritalar"]').click();await page.locator('[data-module="Transit"]').click();assert.equal((await state()).mode,1);
+  await enter('Uranyen','90° Kadran');assert.ok(await page.locator('#studioYBody svg').count()>0);await page.locator('#studioYChart').click();
+  await enter('Medikal','Organ ve Sistem Kütüphanesi');assert.ok((await page.locator('#studioYBody').innerText()).length>100);await page.locator('#studioYChart').click();
+  assert.equal(networkRequests,requestsBefore);
+  console.log('PASS cold offline launch, saved profile, offline city atlas/new save, Swiss/Moshier, transit, Uranian and medical library');
+  // Test the requested scrolling and standard mobile sizes without live network.
+  await page.locator('#indicatorOptions').click();await page.locator('#settingsCats').getByRole('button',{name:'Kraliyet yıldızları',exact:true}).click();
+  assert.equal(await page.locator('#settingsRows input[type=checkbox]').count(),4);assert.equal(await page.locator('#analysisPanel').isVisible(),false);assert.equal(await page.locator('#catalog').isVisible(),false);
+  await page.locator('#indicatorOptions').click();
+  for(const dims of [{width:360,height:800},{width:430,height:932},{width:844,height:390}]){await page.setViewportSize(dims);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('#more').isVisible());const r=await page.locator('#more').boundingBox();assert.ok(r.x>=-1&&r.x+r.width<=dims.width+1&&r.y+r.height<=dims.height+2);await page.locator('#viewOptions').click();await page.getByRole('button',{name:'Tam ekran',exact:true}).click();await page.locator('#workspace.anp-fullscreen').waitFor();await page.locator('#viewOptions').click();await page.locator('#workspace:not(.anp-fullscreen)').waitFor()}
+  console.log('PASS 360/430px portrait and landscape navigation, isolated settings and fullscreen return while offline');
+  await page.setViewportSize({width:430,height:932});
+  // Stage 7 migration readiness: a new release waits while existing sessions
+  // use the previous cache, then activates after every window is closed.
+  if(!webKit){
+   await context.setOffline(false);version='22222222222222222222';
+   await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update()});
+   await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,null,{timeout:90000});
+   assert.equal(await page.locator('meta[name=test-update]').count(),0);
+   const keys=await page.evaluate(()=>caches.keys());assert.ok(keys.some(k=>k.endsWith(release))&&keys.some(k=>k.endsWith('22222222222222222222')));
+   await page.close();await new Promise(r=>setTimeout(r,1500));await context.setOffline(true);
+   page=await context.newPage();attach(page);await page.goto(url,{waitUntil:'domcontentloaded'});await ready(page);assert.equal(await page.locator('meta[name=test-update]').count(),1);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.anCases).filter(r=>!r.studio).length),2);
+   console.log('PASS atomic PWA update after closing sessions; records preserved and new release opens offline');
+  }
+  assert.deepEqual(errors,[],'uncaught JS errors');
+  await page.screenshot({path:webKit?'design-preview-webkit.png':'design-preview-offline.png',fullPage:true});
+  await context.close();
+ }finally{await browser.close();server.close()}
+})().catch(e=>{console.error(e);server.close();process.exit(1)});
