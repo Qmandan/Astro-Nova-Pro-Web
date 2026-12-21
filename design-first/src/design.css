@@ -243,3 +243,17 @@ body{height:100dvh;min-height:0;max-height:100dvh;overflow:hidden}
 }
 
 .dialViewport{position:relative;width:100%;max-width:640px;aspect-ratio:1;overflow:hidden;touch-action:none;margin:auto}.dialViewport svg{position:absolute;inset:0;width:100%!important;height:100%!important;max-height:none!important;max-width:none!important;transform-origin:center;touch-action:none}.dialViewport + .tabs{margin:5px 0;justify-content:center}.dialViewport + .tabs button{min-width:44px}
+
+/* Shared module section design */
+#studioYBody .anpSection{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:0;margin:8px 0;overflow:hidden}
+#studioYBody .anpSectionTitle,#studioYTools summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px;cursor:pointer;font-weight:500}
+#studioYBody summary::-webkit-details-marker,#studioYTools summary::-webkit-details-marker{display:none}
+#studioYBody .anpSectionTitle::before{content:'☷';color:var(--accent);font-size:17px}
+#studioYBody .anpSectionTitle::after,#studioYTools summary::after{content:'›';margin-left:auto;color:var(--muted);font-size:22px;line-height:1}
+#studioYBody details[open]>.anpSectionTitle::after,#studioYTools details[open]>summary::after{transform:rotate(90deg)}
+#studioYBody .anpSectionContent{padding:10px;max-height:min(60dvh,540px);overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line);min-width:0}
+#studioYBody .anpSectionContent table{max-width:none}
+#studioYBody .anpDialSettings>.anpSectionContent{max-height:65dvh}
+#studioYBody .native-work:has(.dialViewport) .twocol{display:flex;flex-direction:column;gap:8px}
+#studioYBody .native-work:has(.dialViewport) .wheel{width:100%;min-width:0}
+#studioYTools{position:relative;top:auto;flex-shrink:0}
