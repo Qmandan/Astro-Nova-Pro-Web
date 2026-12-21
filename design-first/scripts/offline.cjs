@@ -201,7 +201,20 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#workspace .chart svg').evaluate(e=>e.style.translate),'');assert.ok(Math.abs((await wheel.boundingBox()).width-originalWidth)<1);
   for(const scale of ['360° Kadran','90° Kadran','45° Kadran','22.5° Kadran']){
    await enter('Uranyen',scale);
-   assert.ok(await page.locator('#studioYBody svg').count()>0);
+   const dial=page.locator('#studioYBody .dialViewport'),svg=dial.locator('svg');
+   assert.equal(await dial.count(),1);
+   assert.ok(await svg.locator('[data-aries-vector]').count()>0,'Aries vector must exist');
+   assert.equal(await svg.evaluate(e=>[...e.querySelectorAll('[mask]')].filter(n=>{const id=n.getAttribute('mask').match(/^url\(#(.+)\)$/)?.[1];return id&&!Array.from(e.querySelectorAll('[id]')).some(x=>x.id===id)}).length),0,'All mask references must resolve');
+   const w=(await svg.boundingBox()).width,fw=(await dial.boundingBox()).width;
+   const controls=page.locator('#studioYBody .dialViewport + .tabs');
+   for(let i=0;i<16;i++)await controls.getByRole('button',{name:'+',exact:true}).click();
+   assert.ok(Math.abs((await svg.boundingBox()).width/w-5)<.05);
+   assert.ok(Math.abs((await dial.boundingBox()).width-fw)<1);
+   await controls.getByRole('button',{name:'Sığdır',exact:true}).click();
+   assert.ok(Math.abs((await svg.boundingBox()).width-w)<1);
+   const settings=page.locator('#studioYBody .anpDialSettings');
+   assert.equal(await settings.count(),1);
+   assert.ok(await dial.evaluate(e=>Boolean(e.compareDocumentPosition(document.querySelector('#studioYBody .anpDialSettings'))&Node.DOCUMENT_POSITION_FOLLOWING)));
    await page.locator('#studioYChart').click();
   }
   console.log('PASS mobile natal navigation, birth details, numerical table, pinch, drag, reset and four dial routes');
