@@ -225,3 +225,8 @@ main[hidden],section[hidden],form[hidden]{display:none!important}
 #detailContent .native-work #native-ui-inspector{display:block;padding:10px;line-height:1.6}
 @media (max-width:700px), (max-width:950px) and (orientation:landscape) and (max-height:500px){body{padding-top:env(safe-area-inset-top,0px)}#workspace:not(.anp-fullscreen) .chart{max-height:calc(100dvh - 220px)}#studioYHead{padding-top:max(8px,env(safe-area-inset-top,0px))}#moduleStudio{padding-bottom:env(safe-area-inset-bottom,0px)}}
 @media(max-width:950px) and (orientation:landscape) and (max-height:500px){#workspace:not(.anp-fullscreen) .chart{max-height:none;width:min(100%,440px)}#moduleStudio{max-height:100dvh}#personEditor{max-height:92dvh}#workspace.anp-fullscreen .chart{max-height:calc(100dvh - 110px)!important}}
+
+/* Physical mobile acceptance corrections */
+#workspace .chart,#workspace .chart svg{touch-action:none}
+.numericPositions{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.numericPositions td,.numericPositions th{padding:7px;text-align:left;border-bottom:1px solid var(--line)}
+@media (max-width:700px), (max-width:950px) and (orientation:landscape) and (max-height:500px){body{height:100dvh;overflow:hidden;display:flex;flex-direction:column}header,.mobile-nav{flex:none}.layout{flex:1;min-height:0;overflow:hidden}#workspace{min-height:0;max-height:100%;overflow-y:auto;overscroll-behavior:contain}#analysisPanel{padding-bottom:12px}.mobile-nav{position:relative;inset:auto;z-index:15;background:var(--panel);isolation:isolate}header #compactRight #personInfoDetails{font-size:11px}}
