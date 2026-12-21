@@ -2,6 +2,7 @@
 (() => {
   const requireReady = () => { if (!sw || !charts || !p) throw Error("Efemeris henüz hazırlanmadı."); };
   const clone = value => structuredClone(value);
+  let previousStation=null;
   const choose = (m) => { requireReady(); openStudio(false); mode=m; zoom=1; render(); };
   const openPage = i => { requireReady(); if ($("studio").hidden) openStudio(true); go(i); };
   const setView = (key, checked) => {
@@ -18,8 +19,13 @@
     dial:degrees=>{requireReady();const i=scales.indexOf(Number(degrees));if(i<0)throw Error("Geçersiz kadran ölçeği.");showDial(i);},
     screen:()=>({studio:!$("studio").hidden,page,dial:scales[cfg.dial]||90,orb,tab,mode}),
     studyOrb:value=>{requireReady();const n=Number(value);if(!Number.isFinite(n)||n<0||n>15)throw Error("Orb 0–15° aralığında olmalı.");const input=$("orbs");if(!input)throw Error("Analiz ekranı açık değil.");input.value=n;input.dispatchEvent(new Event("change",{bubbles:true}));},
-    stationScreen:()=>{requireReady();openStudio(false);tab=1;detail();},
-    closeStation:()=>{if(tab===1){tab=0;detail();}},
+    stationScreen:(duration,step)=>{
+      requireReady();duration=Number(duration);step=Number(step);
+      if(![7,30,90,180,365].includes(duration)||![8,24,48,96].includes(step))throw Error("Geçersiz durağanlık tarama aralığı.");
+      if(!previousStation)previousStation={days,eventStep,tab};
+      openStudio(false);days=duration;eventStep=step;tab=1;detail();
+    },
+    closeStation:()=>{if(previousStation){({days,eventStep,tab}=previousStation);previousStation=null;detail();}},
     transit:input=>{
       requireReady();const previous=clone(snap()),studioOpen=!$("studio").hidden,oldPage=page,oldTab=tab;
       try{
