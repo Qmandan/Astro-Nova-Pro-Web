@@ -35,7 +35,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: AstroNovaPro-DL06C-design-first-stage4
+          name: AstroNovaPro-DL06C-design-first-stage5
           path: |
             design-preview/
             design-preview-mobile.png
