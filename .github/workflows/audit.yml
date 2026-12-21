@@ -74,6 +74,19 @@ jobs:
             exit 1
           }
 
+      - name: Mobile Chrome integration smoke test
+        if: github.ref == 'refs/heads/ui-integration'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testRoot = Join-Path $env:RUNNER_TEMP 'anp-ui-playwright'
+          npm install --prefix $testRoot --no-save --no-package-lock --ignore-scripts playwright@1.51.1
+          if ($LASTEXITCODE -ne 0) { throw 'Browser test dependencies could not be installed.' }
+          $env:NODE_PATH = Join-Path $testRoot 'node_modules'
+          $env:ANP_BROWSER_CHANNEL = 'chrome'
+          node scripts/ui-integration-browser.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Mobile browser smoke test failed.' }
+
       - name: Upload tested integration package
         if: github.ref == 'refs/heads/ui-integration'
         uses: actions/upload-artifact@v4
