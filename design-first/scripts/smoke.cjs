@@ -564,7 +564,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#studioYBody #native-ui-tol').selectOption('2');assert.equal(await native.locator('#tol').inputValue(),'2');
   await leave();
   await enter('Haritalar','Transit');
-  for(const [title,id] of [['Transit gökyüzü',19],['Transit ve natal',20]]){await page.locator('#chartWorkControls').getByRole('button',{name:title,exact:true}).click();assert.equal((await screen()).page,id);await leave()}
+  for(const [title,id] of [['Transit gökyüzü',19],['Transit ve natal',20]]){await enter('Haritalar','Transit');assert.equal((await screen()).mode,1);await page.locator('#chartWorkControls').getByRole('button',{name:title,exact:true}).click();assert.equal((await screen()).page,id);await leave()}
   console.log('PASS exact native transit/natal contact selection, motor-difference threshold and transit studies');
   await enter('Haritalar','Transit animasyonu');
   await page.locator('#native-ui-plusT').click();
