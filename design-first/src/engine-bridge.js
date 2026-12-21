@@ -2,7 +2,7 @@
 (() => {
   const requireReady = () => { if (!sw || !charts || !p) throw Error("Efemeris henüz hazırlanmadı."); };
   const clone = value => structuredClone(value);
-  let previousStation=null;
+  let previousStation=null, previousDetail=null;
   const choose = (m) => { requireReady(); openStudio(false); mode=m; zoom=1; render(); };
   const openPage = i => { requireReady(); if ($("studio").hidden) { page=i; openStudio(true); } else go(i); };
   const setView = (key, checked) => {
@@ -125,6 +125,25 @@
       openStudio(false);days=duration;eventStep=step;tab=1;detail();
     },
     closeStation:()=>{if(previousStation){({days,eventStep,tab}=previousStation);previousStation=null;detail();}},
+    // Expose the original detail() engine, not a second contact calculation.
+    detailScreen:(kind,opts={})=>{
+      requireReady();if(!["contacts","audit"].includes(kind))throw Error("Geçersiz denetim türü.");
+      if(kind==="contacts"){
+        const d=Number(opts.days),e=Number(opts.step),m=Number(opts.moving),t=Number(opts.target),a=Number(opts.angle);
+        if(![7,30,90,180,365].includes(d)||![8,24,48,96].includes(e)||!Number.isInteger(m)||m<0||m>16||!Number.isInteger(t)||t<0||t>=names.length||![0,22.5,30,45,60,67.5,72,90,112.5,120,135,144,150,157.5,180].includes(a))throw Error("Geçersiz kesin temas seçimi.");
+        if(!previousDetail)previousDetail={days,eventStep,tab,moving,target,angle};
+        days=d;eventStep=e;moving=m;target=t;angle=a;tab=2;
+      }else{if(!previousDetail)previousDetail={days,eventStep,tab,moving,target,angle};tab=0;}
+      openStudio(false);detail();
+    },
+    closeDetailScreen:()=>{if(previousDetail){({days,eventStep,tab,moving,target,angle}=previousDetail);previousDetail=null;detail();}},
+    contactOptions:()=>({moving:names.slice(0,17),target:names.slice(),days,eventStep,focus:moving,targetIndex:target,angle}),
+    chartZoom:()=>zoom,
+    setChartZoom:value=>{requireReady();const v=Number(value);if(!Number.isFinite(v))throw Error("Geçersiz yakınlaştırma.");zoom=Math.max(.7,Math.min(3,v));draw();return zoom;},
+    inspector:()=> $("inspector"),
+    inspectOverlay:i=>showLayerPoint(i),
+    openHistory:()=>records(true),
+    archiveDelete:i=>{requireReady();i=Number(i);if(!Number.isInteger(i)||!cases[i]?.studio)throw Error("Analiz bulunamadı.");transaction(cases.filter((_,j)=>j!==i),groupsList());},
     transit:input=>{
       requireReady();const previous=clone(snap()),studioOpen=!$("studio").hidden,oldPage=page,oldTab=tab;
       try{
@@ -137,7 +156,7 @@
           zoneSelections.set(JSON.stringify([zone,"transit",date,time]),offset);
         }
         fields.transit.value=date;fields.tt.value=time;fields.tz.value=offset;
-        if(!run(false))throw Error("Transit hesaplanamadı.");
+        if(!run(false))throw Error("Transit hesaplanamadı.");log();
         if(studioOpen){page=oldPage;go(oldPage);}else if(oldTab===1){tab=1;detail();}
         return {date:p.transit,time:p.tt,offset:p.tz};
       }catch(e){restore(previous,true);if(studioOpen)openPage(oldPage);else if(oldTab===1){tab=1;detail();}throw e;}
@@ -235,7 +254,7 @@
         if(zone){const ss=timezoneChoices(date,time,zone);if(!ss.includes(offset))throw Error("Doğum UTC farkını seçin.");atlasZone=zone;zoneSelections.set(JSON.stringify([zone,"date",date,time]),offset);let tz=timezoneChoices(fields.transit.value,fields.tt.value,zone);const transitOffset=tz.length===1?tz[0]:tz.includes(fields.tz.value)?fields.tz.value:null;if(!transitOffset)throw Error("Transit için UTC farkı belirsiz.");zoneSelections.set(JSON.stringify([zone,"transit",fields.transit.value,fields.tt.value]),transitOffset);fields.tz.value=transitOffset;}
         if(!run(false))throw Error("Doğum haritası hesaplanamadı.");caseName=name;mode=0;render();
         const personId=old?.personId||id(),next={...snap(),personId,personGroup,notes,timeAccuracy,at:old?.at||snap().at};
-        if(save){transaction(old?cases.map(c=>c===old?next:c):[next,...cases],groupsList());activePersonId=personId;}
+        if(save){transaction(old?cases.map(c=>c===old?next:c):[next,...cases],groupsList());activePersonId=personId;log();}
         return clone(next);
       }catch(e){restore(prev,true);activePersonId=prevId;throw e}
     },
@@ -255,7 +274,7 @@
     savePerson:()=> $("save").click(),
     fileMenu:()=> $("fileMenu"),
     calculate:()=>run(),
-    closeModal:()=>{if(modal.open)close();},
+    closeModal:()=>{if($("minorCard")?.open)$("minorCard").close();if(modal.open)close();},
     home:()=>openStudio(false),
     titles:()=>titles.slice()
   });
