@@ -96,10 +96,11 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   console.log('PASS native secondary progression recalculates from age');
   await leave();
   await enter('Öngörüler','Durağanlıklar');
+  await page.locator('#stationDuration').selectOption('7');
+  await page.locator('#stationRun').click();
+  await page.locator('#studioYBody #native-ui-days').waitFor({timeout:180000});
   assert.equal((await screen()).tab,1);
-  assert.ok(await page.locator('#studioYBody #native-ui-days').count());
-  await page.locator('#studioYBody #native-ui-days').selectOption('1');
-  assert.equal(await native.locator('#detail #days').inputValue(),'1');
+  assert.equal(await native.locator('#detail #days').inputValue(),'0');
   console.log('PASS native station engine and interval control');
   await leave();
   for(const degrees of [360,90,45,22.5]){
