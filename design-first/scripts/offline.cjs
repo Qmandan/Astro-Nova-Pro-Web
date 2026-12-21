@@ -333,6 +333,24 @@ const server=http.createServer((req,res)=>{
   await assertChartSwipe('#studioYBody .dialViewport','#studioYBody');
   await page.locator('#studioYChart').click();
   console.log('PASS vertical chart swipes at fit and zoom, including Uranian dial');
+  // Both transit chart variants and animation expose the same presentation-only zoom.
+  for(const [title,id] of [['Transit gökyüzü',19],['Transit ve natal',20]]){
+   await enter('Haritalar','Transit');
+   await page.locator('#chartWorkControls').getByRole('button',{name:title,exact:true}).click();
+   const viewport=page.locator('#studioYBody .chartViewport').first(),svg=viewport.locator('svg'),bar=page.locator('#studioYBody .stackZoom').first();
+   await viewport.waitFor({state:'visible'});
+   const before=await svg.boundingBox(),markup=await svg.evaluate(e=>e.outerHTML);
+   await bar.getByRole('button',{name:'Yakınlaştır',exact:true}).click();
+   assert.ok((await svg.boundingBox()).width>before.width*1.2);
+   assert.equal(await svg.evaluate(e=>e.outerHTML),markup,'visual zoom must not rewrite SVG');
+   assert.equal(await viewport.getAttribute('data-zoom'),'1.25');
+   await assertChartSwipe('#studioYBody .chartViewport','#studioYBody');
+   await bar.getByRole('button',{name:'Sığdır',exact:true}).click();
+   assert.ok(Math.abs((await svg.boundingBox()).width-before.width)<1);
+   assert.equal(await viewport.getAttribute('data-zoom'),'1');
+   await page.locator('#studioYChart').click();
+  }
+  console.log('PASS both transit chart types zoom and reset without altering native SVG; vertical scroll remains available');
   // Transit target reset must stop playback and rebase the animation at step zero.
   await enter('Haritalar','Transit animasyonu');
   const scrub=page.locator('#native-ui-scrub');

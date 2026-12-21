@@ -597,3 +597,9 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 
 /* Normal vertical scrolling starts on the chart itself. Horizontal animation gestures stay local. */
 #studioYBody .stackImg,#studioYBody .stackImg svg,#studioYBody .dialViewport,#studioYBody .dialViewport svg{touch-action:pan-y}
+
+/* Shared native wheel zoom: bounded by a square/aspect-ratio viewport; vertical swipes scroll the module. */
+#studioYBody .chartViewport{position:relative;width:100%;max-width:640px;aspect-ratio:1;overflow:hidden;margin:auto;touch-action:pan-y}
+#studioYBody .chartZoomSurface{position:absolute;inset:0;transform-origin:center;touch-action:pan-y}
+#studioYBody .chartZoomSurface svg{display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#studioYBody .stackZoom{margin:5px auto 8px;justify-content:center}#studioYBody .stackZoom button{min-width:44px}
