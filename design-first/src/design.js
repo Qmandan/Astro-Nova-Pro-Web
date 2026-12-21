@@ -78,7 +78,11 @@ function mirrorForms(e){
   e.preventDefault();src.dispatchEvent(new win.MouseEvent('click',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));
  }else if(e.type==='submit'){e.preventDefault();src.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));}
  else if(e.type==='keydown'){src.dispatchEvent(new win.KeyboardEvent('keydown',{key:e.key,bubbles:true,cancelable:true}));}
- if(e.type!=='input')setTimeout(syncNative,0)
+ // These native panels provide live searches and score inputs. Project the
+ // immediate native result before the next keystroke/selection; the cached
+ // mirror prevents duplicate rebuilds for unchanged form trees.
+ if((e.type==='input'||e.type==='change')&&[11,75].includes(currentPage)&&$('moduleStudio').open)renderStudio();
+ else if(e.type!=='input')setTimeout(syncNative,0)
 }
 for(const id of ['studioYBody','detailContent','analysisRows','settingsRows','personForm'])for(const evt of ['input','change','click','submit','keydown'])$(id).addEventListener(evt,mirrorForms);
 function syncModal(){const doc=nativeDoc(),m=doc.getElementById('modal'),minor=doc.getElementById('minorCard');const active=minor.open?minor:m.open?m:null;if(active){$('detailTitle').textContent=active.querySelector('h3,h2')?.textContent||'Bilgi';mirror(active,$('detailContent'));const mirrored=$('detailContent').querySelector('dialog');if(mirrored){mirrored.removeAttribute('id');mirrored.setAttribute('open','');mirrored.style.cssText='position:static;display:block;width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent;color:inherit;max-height:none';}if(!$('detail').open)$('detail').showModal();}else if($('detail').open&&$('detailContent').querySelector('.native-work'))$('detail').close()}
