@@ -10,7 +10,7 @@ function fail(e){delete $('detail').dataset.nativeModal;const p=el('p',e?.messag
 function safe(fn){try{if(!apiReady)throw Error('Hesaplama motoru henüz hazır değil.');return fn()}catch(e){fail(e)}}
 function compactHeader(){const h=document.querySelector('header'),bar=document.querySelector('.personbar'),right=el('div'),buttons=el('div');right.id='compactRight';buttons.id='compactButtons';buttons.append($('personA'),$('personB'),$('theme'));right.append(buttons,bar);h.append(right);$('personInfoDetails').hidden=false;h.querySelector('.brand small').textContent='';$('personInfoOpen').onclick=()=>openPeople();$('personName').onclick=()=>openPeople();$('personInfoToggle').onclick=()=>{$('personInfoDetails').hidden=!$('personInfoDetails').hidden}}
 compactHeader();
-function setTheme(mode){document.body.classList.toggle('light',mode==='light');$('theme').textContent=mode==='light'?'☾':'☀';try{localStorage.setItem('anDesignTheme',mode)}catch{}}
+function setTheme(mode,persist=true){document.body.classList.toggle('light',mode==='light');$('theme').textContent=mode==='light'?'☾':'☀';if(persist)try{localStorage.setItem('anDesignTheme',mode)}catch{}}
 try{setTheme(localStorage.getItem('anDesignTheme')==='light'?'light':'dark')}catch{}
 $('theme').onclick=()=>setTheme(document.body.classList.contains('light')?'dark':'light');
 function status(){const s=api().state();$('screenTitle').textContent=({0:'Doğum Haritası',1:'Transit',2:'Çift Harita',4:'Üçlü Harita'})[s.mode]||'Harita';$('personInfoOpen').textContent=(s.name&&s.name!=='Adsız kişi'?s.name:'Kişi '+selected);$('personInfoDetails').textContent=[s.p.date,s.p.time,s.p.place,'UTC'+s.p.zone].join(' · ');$('personA').classList.toggle('active',selected==='A');$('personB').classList.toggle('active',selected==='B')}
@@ -477,11 +477,54 @@ async function exportPng(){
 }
 function downloadJSON(data,filename){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function openTransfer(full=false){
- const d=detailForm(full?'Yedekleme ve Geri Yükleme':'Kişi İçe/Dışa Aktar'),exportBtn=button(full?'Çalışma alanını dışa aktar (JSON)':'Kişileri dışa aktar (JSON)',()=>safe(()=>{const data=full?api().exportWorkspace():api().exportPeople();if(full)data.theme=document.body.classList.contains('light')?'light':'dark';downloadJSON(data,full?'AstroNova-calisma-alani.json':'AstroNova-kisiler.json')}));exportBtn.id=full?'workspaceExport':'peopleExport';
+ const d=detailForm(full?'Yedekleme ve Geri Yükleme':'Kişi İçe/Dışa Aktar');
  const note=el('p',full?'Kişiler, grup ve notlar, kayıtlı analizler ve desteklenen ayarları yedekler. Geçici geçmiş ve harici JPL dosyası dahil değildir.':'Kişi arşivi, grup ve notları içerir. Eski AstroNova1 JSON arşivleri de içe aktarılabilir.','muted small');
- const l=el('label',full?'Çalışma alanı yedeğini seç':'Kişi arşivini seç'),input=el('input');input.type='file';input.accept='.json,application/json';input.id='archiveInput';l.append(input);const status=el('p','Dosya seçilmedi.','workNotice');status.id='archiveStatus';status.setAttribute('role','status');let data=null,sequence=0;const apply=button('İçe aktar',()=>safe(()=>{if(!data)return;if(full&&!confirm('Kayıtlar birleştirilecek; hesaplama ve görünüm ayarları yedekten uygulanacak. Devam edilsin mi?'))return;const x=api().importArchive(data,full);if(full&&['light','dark'].includes(data.theme))setTheme(data.theme);status.textContent=x.people+' kişi, '+x.analyses+' analiz eklendi; '+x.skipped+' mevcut kayıt atlandı.';data=null;apply.disabled=true;activeSlot();refreshChart();renderAnalysis();if($('personEditor').open)renderPeople()}));apply.id='archiveApply';apply.disabled=true;
- input.onchange=async()=>{const seq=++sequence;data=null;apply.disabled=true;const file=input.files[0];if(!file){status.textContent='Dosya seçilmedi.';return}try{if(file.size>8*1024*1024)throw Error('Dosya 8 MB sınırını aşıyor.');const parsed=JSON.parse(await file.text());if(seq!==sequence)return;const x=api().previewImport(parsed,full);data=parsed;status.textContent=x.people+' yeni kişi, '+x.analyses+' yeni analiz, '+x.skipped+' mevcut kayıt atlanacak. '+(full?'Ayarlar da uygulanacak.':'Mevcut kişilerin üzerine yazılmaz.');apply.disabled=false}catch(e){if(seq!==sequence)return;status.textContent='Dosya kabul edilmedi: '+e.message}};
- d.append(note,exportBtn,l,status,apply);if(!full){const sf=button('Solar Fire dosyasından içe aktar',()=>safe(()=>{api().openSF();syncModal()}));sf.id='solarFireImport';d.append(sf)}d.append(el('p','Kişisel verileri içeren yedek dosyalarını güvenli bir yerde saklayın.','muted small'))
+ const exportBtn=button(full?'Çalışma alanını dışa aktar (JSON)':'Kişileri dışa aktar (JSON)',()=>safe(()=>{const data=full?api().exportWorkspace():api().exportPeople();if(full)data.theme=document.body.classList.contains('light')?'light':'dark';downloadJSON(data,full?'AstroNova-calisma-alani.json':'AstroNova-kisiler.json')}));
+ exportBtn.id=full?'workspaceExport':'peopleExport';
+ const l=el('label',full?'Çalışma alanı yedeğini seç':'Kişi arşivini seç'),input=el('input');input.type='file';input.accept='.json,application/json';input.id='archiveInput';l.append(input);
+ const status=el('p','Dosya seçilmedi.','workNotice');status.id='archiveStatus';status.setAttribute('role','status');
+ const preview=el('div',null,'archivePreview');preview.id='archivePreview';preview.hidden=true;
+ let data=null,sequence=0;
+ function showPreview(plan){
+  preview.replaceChildren();const grid=el('dl',null,'archivePreviewGrid');
+  for(const [label,value] of [['Yeni kişi',plan.people],['Yeni analiz',plan.analyses],['Yeni grup',plan.groupsAdded],['Atlanacak mevcut kayıt',plan.skipped]]){grid.append(el('dt',label),el('dd',String(value)))}
+  preview.append(grid);
+  if(full){
+   preview.append(el('h3','Ayar değişiklikleri'));
+   if(plan.changes.length){const list=el('ul');for(const c of plan.changes){list.append(el('li',c.label+': '+c.before+' → '+c.after))}preview.append(list)}
+   else preview.append(el('p','Motor, zodyak, ev sistemi, düğüm, orb ve tema değerleri aynı.','muted small'));
+   preview.append(el('p','Gösterge katmanları, görünüm ve diğer desteklenen ayarlar da yedekten uygulanır.','muted small'));
+  }
+  preview.hidden=false;
+ }
+ const apply=button('İçe aktar',()=>{
+  if(!data)return;
+  if(full&&!confirm('Kayıtlar birleştirilecek; hesaplama ve görünüm ayarları yedekten uygulanacak. Devam edilsin mi?'))return;
+  apply.disabled=true;
+  try{
+   const x=api().importArchive(data,full);
+   if(full&&['light','dark'].includes(data.theme))setTheme(data.theme,false);
+   status.textContent=x.people+' kişi, '+x.analyses+' analiz, '+x.groupsAdded+' grup eklendi; '+x.skipped+' mevcut kayıt atlandı.';
+   data=null;input.value='';preview.hidden=true;
+   activeSlot();refreshChart();renderAnalysis();if($('personEditor').open)renderPeople();
+  }catch(e){
+   status.textContent='İçe aktarılamadı: '+e.message;
+   // Retain the selected file for retry only if no commit succeeded.
+   apply.disabled=!data||e.message.includes('geri alınması doğrulanamadı');
+  }
+ });apply.id='archiveApply';apply.disabled=true;
+ input.onchange=async()=>{
+  const seq=++sequence;data=null;apply.disabled=true;preview.hidden=true;status.textContent='Dosya denetleniyor…';
+  const file=input.files[0];if(!file){status.textContent='Dosya seçilmedi.';return}
+  try{
+   if(file.size>8*1024*1024)throw Error('Dosya 8 MB sınırını aşıyor.');
+   const parsed=JSON.parse(await file.text());if(seq!==sequence||!input.isConnected||!$('detail').open)return;
+   const plan=api().previewImport(parsed,full);data=parsed;showPreview(plan);status.textContent='Dosya kabul edildi. Mevcut kayıtların üzerine yazılmaz.';apply.disabled=false;
+  }catch(e){if(seq!==sequence||!input.isConnected)return;preview.hidden=true;status.textContent='Dosya kabul edilmedi: '+e.message}
+ };
+ d.append(note,exportBtn,l,status,preview,apply);
+ if(!full){const sf=button('Solar Fire dosyasından içe aktar',()=>safe(()=>{api().openSF();syncModal()}));sf.id='solarFireImport';d.append(sf)}
+ d.append(el('p','Kişisel verileri içeren yedek dosyalarını güvenli bir yerde saklayın.','muted small'))
 }
 // Native layer catalogue and view choices. Inline settings never scroll into results or catalog.
 function closeInline(){settings.hidden=true;currentSettings='';$('indicatorOptions').classList.remove('active');$('viewOptions').classList.remove('active');$('workspace').scrollTop=0}

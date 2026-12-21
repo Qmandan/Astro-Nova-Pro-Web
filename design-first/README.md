@@ -45,3 +45,9 @@ Stage 2 binds real transit date/time and UTC to the original run() function, rea
 - Global catalog search uses all existing approved labels, translated keywords and group aliases. Token order, accents and decimal punctuation are normalized; exact group and tile order are unchanged. The live result count, active category, clear button and Enter behavior make selection explicit.
 - Module back returns to the exact preceding catalog query, group, list scroll, category strip and originating tile focus. Direct chart entry and explicit catalog navigation continue to start a fresh context.
 - New acceptance tests exercise bilingual search, no-results and clear, keyboard direct opening, exact category/scroll return, and network-free search/return in Chromium and WebKit. Staging only; awaiting CI validation.
+
+## Stage 11
+- Stage 10 passed the full staging browser, offline and 100-tile audit at `de5c621f8f7adef7d5e3feb596160bfa428aaaeb`.
+- Archive import now validates group structure and optional workspace theme, shows accepted records, duplicates, groups and calculation/orb/theme changes before writing. Existing records are not overwritten.
+- Workspace theme joins the native storage transaction. Failed writes restore changed keys in reverse order, keep the file available for retry after verified rollback, and report an unverified rollback explicitly rather than claiming data safety.
+- Acceptance covers mixed valid/invalid archives, simulated storage quota failure, retry, workspace rollback and offline duplicate-only import. Actual device quota and browser storage eviction are not simulated; keep external backups. Pending staging validation.

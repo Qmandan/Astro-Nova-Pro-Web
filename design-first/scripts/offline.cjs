@@ -144,6 +144,18 @@ const server=http.createServer((req,res)=>{
   await page.locator('#backChart').click();
   assert.equal(networkRequests,requestsBefore);
   console.log('PASS offline bilingual search, direct module route and restored search context');
+  // Duplicate-only archive round trip must work with no network and no added records.
+  const existingArchive=await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.exportPeople());
+  const beforeArchive=await page.evaluate(()=>JSON.parse(localStorage.anCases));
+  await enter('Kişiler','Kişi İçe/Dışa Aktar');
+  await page.locator('#archiveInput').setInputFiles({name:'offline-people.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(existingArchive))});
+  await page.locator('#archiveApply:enabled').waitFor();
+  assert.ok(await page.locator('#archivePreview').isVisible());
+  const counts=await page.locator('#archivePreview dd').allTextContents();assert.deepEqual(counts,['0','0','0',String(existingArchive.profiles.length)]);
+  await page.locator('#archiveApply').click();
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.anCases)),beforeArchive);
+  await page.locator('#closeDetail').click();assert.equal(networkRequests,requestsBefore);
+  console.log('PASS offline archive preview and duplicate-safe restore');
   await enter('Ayarlar','Hesaplama Motoru');await page.locator('#pref-engine').selectOption('Moshier');await page.locator('#prefApply').click();await page.locator('#detail[open]').waitFor({state:'hidden'});assert.equal((await state()).p.engine,'Moshier');
   await page.locator('.mobile-nav [data-screen="Haritalar"]').click();await page.locator('[data-module="Transit"]').click();assert.equal((await state()).mode,1);
   await enter('Uranyen','90° Kadran');assert.ok(await page.locator('#studioYBody svg').count()>0);await page.locator('#studioYChart').click();
