@@ -134,6 +134,44 @@ const server=http.createServer((req,res)=>{
   await enter('Medikal','Organ ve Sistem Kütüphanesi');assert.ok((await page.locator('#studioYBody').innerText()).length>100);await page.locator('#studioYChart').click();
   assert.equal(networkRequests,requestsBefore);
   console.log('PASS cold offline launch, saved profile, offline city atlas/new save, Swiss/Moshier, transit, Uranian and medical library');
+  // Stage 7.5: additional offline feature acceptance in both browser engines.
+  for(const [group,title,expected] of [
+   ['Haritalar','Sekonder Progresyon',24],
+   ['Araçlar','Ev sistemi karşılaştırması',null],
+   ['Uranyen','Asteroitler',17],
+   ['Element ve Mizaç','Mizaç Hesaplama',75]
+  ]){
+   await enter(group,title);
+   await page.locator('#studioYBody').waitFor({state:'visible'});
+   const screen=await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen());
+   if(expected!==null)assert.equal(screen.page,expected,title);
+   assert.ok((await page.locator('#studioYBody').innerText()).trim().length>30,title);
+   await page.locator('#studioYChart').click();
+  }
+  await enter('Öngörüler','Kesin Temaslar');
+  await page.locator('#contact-moving').selectOption('1');
+  await page.locator('#contact-target').selectOption('0');
+  await page.locator('#contact-angle').selectOption('90');
+  await page.locator('#contact-days').selectOption('7');
+  await page.locator('#contactRun').click();
+  await page.locator('#studioYBody .native-work').waitFor({timeout:120000});
+  assert.ok((await page.locator('#studioYBody').innerText()).includes('doğrulanmış kök'));
+  await page.locator('#studioYChart').click();
+  await enter('Haritalar','Sekonder Progresyon');
+  const studyName='Offline acceptance study';
+  await page.locator('#studySaveDetails summary').click();
+  await page.locator('#studySaveName').fill(studyName);
+  await page.locator('#studySaveRun').click();
+  assert.ok(await page.evaluate(name=>JSON.parse(localStorage.anCases).some(r=>r.name===name&&r.studio?.page===24),studyName));
+  await page.locator('#studioYChart').click();
+  await page.close();
+  page=await context.newPage();attach(page);await page.goto(url+'index.html',{waitUntil:'domcontentloaded'});await ready(page);
+  await enter('Kişiler','Analiz Arşivi');
+  await page.locator('.archiveStudy').filter({hasText:studyName}).click();
+  assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen().page),24);
+  await page.locator('#studioYChart').click();
+  assert.equal(networkRequests,requestsBefore,'offline feature audit reached server');
+  console.log('PASS offline progression, houses, asteroids, temperament, exact contacts and saved study after cold restart');
   // Test the requested scrolling and standard mobile sizes without live network.
   await page.locator('#indicatorOptions').click();await page.locator('#settingsCats').getByRole('button',{name:'Kraliyet yıldızları',exact:true}).click();
   assert.equal(await page.locator('#settingsRows input[type=checkbox]').count(),4);assert.equal(await page.locator('#analysisPanel').isVisible(),false);assert.equal(await page.locator('#catalog').isVisible(),false);
