@@ -184,6 +184,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#analysisTabs').getByRole('button',{name:'Tablolar',exact:true}).click();
   assert.equal(await page.locator('.numericPositions tbody tr').count(),11);
   await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
+  const wheel=page.locator('#workspace .chart svg'),frame=page.locator('#workspace .chart');const originalWidth=(await wheel.boundingBox()).width,frameWidth=(await frame.boundingBox()).width;
   await page.locator('#zoomIn').click();
   const gesture=async(type,points)=>page.evaluate(({type,points})=>{
    const chart=document.querySelector('#workspace .chart'),e=new Event(type,{bubbles:true,cancelable:true});
@@ -191,12 +192,13 @@ const server=http.createServer((req,res)=>{
   },{type,points});
   await gesture('touchstart',[[100,100],[200,100]]);
   await gesture('touchmove',[[60,100],[240,100]]);
-  await page.waitForFunction(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.chartZoom()>1.5);
+  await page.waitForFunction(()=>Number(document.querySelector('#workspace .chart').dataset.zoom)>1.5);
+  assert.ok((await wheel.boundingBox()).width>originalWidth*1.5);assert.ok(Math.abs((await frame.boundingBox()).width-frameWidth)<1);
   await gesture('touchend',[]);
   await gesture('touchstart',[[100,100]]);await gesture('touchmove',[[145,130]]);await gesture('touchend',[]);
   assert.notEqual(await page.locator('#workspace .chart svg').evaluate(e=>e.style.translate),'');
   await page.locator('#zoomReset').click();
-  assert.equal(await page.locator('#workspace .chart svg').evaluate(e=>e.style.translate),'');
+  assert.equal(await page.locator('#workspace .chart svg').evaluate(e=>e.style.translate),'');assert.ok(Math.abs((await wheel.boundingBox()).width-originalWidth)<1);
   for(const scale of ['360° Kadran','90° Kadran','45° Kadran','22.5° Kadran']){
    await enter('Uranyen',scale);
    assert.ok(await page.locator('#studioYBody svg').count()>0);
