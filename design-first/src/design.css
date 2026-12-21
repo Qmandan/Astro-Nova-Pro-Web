@@ -214,3 +214,14 @@ main[hidden],section[hidden],form[hidden]{display:none!important}
 .relocationResults button{text-align:left;white-space:normal}
 
 .personCard{display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--line)}.personCard p{margin:0}.personNote{white-space:pre-wrap;overflow-wrap:anywhere}.personCard .person-actions{display:flex;flex-wrap:wrap;gap:6px}.personCard .person-actions button{flex:1 1 auto;font-size:12px;min-height:36px}.personCard input{width:100%}#detailContent{display:grid;gap:10px}#detailContent label{display:grid;gap:5px}#detailContent input,#detailContent select{max-width:100%}
+
+/* Stage 6: small controls use existing theme and do not modify the native SVG. */
+.chartZoom{display:flex;justify-content:center;gap:6px;flex:none;padding:2px 0}.chartZoom button{min-width:44px;min-height:34px;font-size:13px}.chartZoom button:disabled{opacity:.45}
+#workspace .chart{touch-action:pan-y;overflow:hidden}#workspace .chart svg{touch-action:pan-y}
+#workspace.anp-fullscreen .chart{max-height:calc(100dvh - 126px)!important}
+#workspace.anp-fullscreen #chartZoom{flex:none}#offlineStatus[data-state=error],#offlineStatus[data-state=update]{color:var(--accent)}
+#archiveSearch{width:100%;margin-bottom:8px}#studioYBody .stackImg{touch-action:pan-y}
+#studioYBody .native-work a{color:var(--accent)}
+#detailContent .native-work #native-ui-inspector{display:block;padding:10px;line-height:1.6}
+@media(max-width:700px){body{padding-top:env(safe-area-inset-top,0px)}#workspace:not(.anp-fullscreen) .chart{max-height:calc(100dvh - 220px)}#studioYHead{padding-top:max(8px,env(safe-area-inset-top,0px))}#moduleStudio{padding-bottom:env(safe-area-inset-bottom,0px)}}
+@media(max-width:950px) and (orientation:landscape) and (max-height:500px){#workspace:not(.anp-fullscreen) .chart{max-height:none;width:min(100%,440px)}#moduleStudio{max-height:100dvh}#personEditor{max-height:92dvh}#workspace.anp-fullscreen .chart{max-height:calc(100dvh - 110px)!important}}
