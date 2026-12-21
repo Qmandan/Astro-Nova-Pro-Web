@@ -3,11 +3,11 @@ const fs=require('fs'),path=require('path'),http=require('http'),assert=require(
 const root=path.resolve('design-preview'),prefix='/Astro-Nova-Pro-Web/',webKit=process.argv.includes('--webkit');
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.txt':'text/plain','.wasm':'application/wasm'};
 const originalSW=fs.readFileSync(path.join(root,'sw.js'),'utf8'),release=/const RELEASE = '([^']+)'/.exec(originalSW)[1];
-let version=release,networkRequests=0;
+let version=release,networkRequests=0,legacyRelease=false;
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith(prefix)){res.writeHead(404).end();return}
- networkRequests++;const rel=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html',f=path.resolve(root,rel);
- if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}
+ networkRequests++;const rel=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html',base=legacyRelease?path.resolve('www'):root,f=path.resolve(base,rel);
+ if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}
  res.setHeader('Content-Type',mime[path.extname(f)]||'application/octet-stream');res.setHeader('Cache-Control','no-store');
  if(version!==release&&['sw.js','pwa.js'].includes(rel)){res.end(fs.readFileSync(f,'utf8').replaceAll(release,version));return}
  if(version!==release&&rel==='index.html'){res.end(fs.readFileSync(f,'utf8').replace('</head>','<meta name="test-update" content="v2"></head>'));return}
@@ -53,6 +53,46 @@ const server=http.createServer((req,res)=>{
    assert.equal(opened.p.date,before.find(r=>r.name===opened.name).p.date);
    console.log('PASS original application record survives initial shell migration and opens');
   } finally {await migration.close()}
+  // Stage 7.2: real legacy worker installation and same-scope update.
+  if(!webKit){
+  legacyRelease=true;
+  const migration=await browser.newContext({viewport:{width:430,height:932},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  try {
+   const legacy=await migration.newPage();
+   await legacy.goto(url+'index.html',{waitUntil:'domcontentloaded'});
+   await legacy.locator('#wheel svg').waitFor({state:'attached',timeout:120000});
+   await legacy.waitForFunction(()=>{const b=document.getElementById('save');return b&&!b.disabled&&typeof b.onclick==='function'},null,{timeout:120000});
+   await legacy.locator('#save').evaluate(el=>el.click());
+   // R48 overrides the original #ok handler with the DL06C person editor.
+   await legacy.locator('#dl06cEdit_name').waitFor({state:'visible',timeout:60000});
+   for(const [key,value] of Object.entries({name:'Eski sürüm geçiş kaydı',date:'01.01.2000',time:'12:00:00',place:'Greenwich',lat:'51.483333',lon:'0',zone:'+00:00',notes:'R48 migration note'}))await legacy.locator('#dl06cEdit_'+key).fill(value);
+   await legacy.locator('#dl06cEdit_birthTimeStatus').selectOption('Biliniyor');
+   await legacy.locator('#dl06cEditSave').click();
+   await legacy.waitForFunction(()=>JSON.parse(localStorage.anCases||'[]').some(r=>r.name==='Eski sürüm geçiş kaydı'),null,{timeout:30000}).catch(async e=>{console.error('Legacy editor status:',await legacy.locator('#dl06cEditStatus').textContent().catch(()=>''));throw e});
+   await legacy.waitForFunction(async()=>!!navigator.serviceWorker.controller&&await caches.has('astro-nova-pwa-web-03'),null,{timeout:120000});
+   const before=await legacy.evaluate(()=>JSON.parse(localStorage.anCases||'[]'));
+   assert.ok(before.some(r=>r.name==='Eski sürüm geçiş kaydı'),'original save failed');
+   legacyRelease=false;
+   await legacy.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update()});
+   await legacy.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,null,{timeout:120000});
+   assert.equal(await legacy.locator('#nativeRuntime').count(),0);
+   await legacy.close();
+   await new Promise(r=>setTimeout(r,2000));
+   await migration.setOffline(true);
+   const upgraded=await migration.newPage();
+   await upgraded.goto(url+'index.html',{waitUntil:'domcontentloaded'});
+   await upgraded.locator('html[data-engine=ready]').waitFor({timeout:120000});
+   await upgraded.locator('#offlineStatus[data-state=ready]').waitFor({state:'attached',timeout:120000});
+   const after=await upgraded.evaluate(()=>JSON.parse(localStorage.anCases||'[]'));
+   assert.deepEqual(after,before,'original records changed during initial shell load');
+   await upgraded.locator('#personInfoOpen').click();
+   await upgraded.locator('.personCard').filter({hasText:'Eski sürüm geçiş kaydı'}).getByRole('button',{name:'A · Haritayı Aç',exact:true}).click();
+   const opened=await upgraded.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.state());
+   assert.equal(opened.name,'Eski sürüm geçiş kaydı');
+   assert.equal(opened.p.date,before.find(r=>r.name===opened.name).p.date);
+   console.log('PASS actual R48 worker upgrades to new release and opens original record offline');
+  } finally {legacyRelease=false;await migration.close()}
+  }
   const context=await browser.newContext({viewport:{width:430,height:932},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   const errors=[];const attach=p=>{p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());p.setDefaultTimeout(60000)};
   let page=await context.newPage();attach(page);
