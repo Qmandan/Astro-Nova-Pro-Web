@@ -289,6 +289,7 @@ function openModule(title){
  if(title==='Yedekleme ve Geri Yükleme')return openTransfer(true);
  if(title==='Orb Ayarları')return openOrbSettings();
  if(title==='Çift Harita'||title==='Üçlü Harita'){api().choose(title==='Çift Harita'?2:4);home();return}
+ if(title==='Natal Harita'){api().choose(0);home();return}
  if(title==='Transit'){api().choose(1);home();return}
  const prefs={'Hesaplama Motoru':['engine'],'Zodyak ve Ayanamsa':['z'],'Ev Sistemleri':['h'],'Astrolojik Hesaplama Tercihleri':['node']};
  if(Object.hasOwn(prefs,title))return openPreferences(title,prefs[title]);
