@@ -243,6 +243,15 @@ const server=http.createServer((req,res)=>{
    await page.setViewportSize(dims);
    await page.locator('#analysisTabs').getByRole('button',{name:'Tablolar',exact:true}).click();
    const last=page.locator('.numericPositions tbody tr').last();
+   // The native mutation observer may refresh results during an actual scroll.
+   // Verify that unchanged results preserve the exact row and collapsed group.
+   const stable=await page.evaluate(()=>{
+    const root=document.getElementById('analysisRows'),row=root.querySelector('.numericPositions tbody tr:last-child'),group=root.querySelector('.numericGroup');
+    group.open=false;renderAnalysis();syncNative();
+    const result=row.isConnected&&root.querySelector('.numericPositions tbody tr:last-child')===row&&group.isConnected&&!group.open;
+    group.open=true;return result;
+   });
+   assert.ok(stable,'Numerical rows or menu folds replaced during native refresh');
    await last.scrollIntoViewIfNeeded();
    const geometry=await last.evaluate(e=>{const r=e.getBoundingClientRect(),n=document.querySelector('.mobile-nav').getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,navTop:n.top,navBottom:n.bottom,width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth}});
    assert.ok(geometry.scrollWidth<=geometry.width+1,JSON.stringify({dims,geometry}));

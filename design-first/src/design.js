@@ -414,7 +414,18 @@ async function fullscreen(){const w=$('workspace'),active=w.classList.contains('
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('workspace').classList.contains('anp-fullscreen')){document.body.classList.remove('anp-fullscreen-fallback');$('workspace').classList.remove('anp-fullscreen');$('viewOptions').textContent='Harita Görünümü'}});
 // Actual native results instead of prototype positions.
 const tabs=['Konumlar','Açılar','Evler','Açı Kalıpları','Harita Şekli','Tablolar'];for(const t of tabs){const b=button(t,()=>safe(()=>{analysis=t;renderAnalysis()}));$('analysisTabs').append(b)}
-function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');if(!['Açı Kalıpları','Harita Şekli'].includes(analysis)||!d.querySelector('.r40Body'))d.replaceChildren();[...$('analysisTabs').children].forEach(x=>x.classList.toggle('active',x.textContent===analysis));
+function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');[...$('analysisTabs').children].forEach(x=>x.classList.toggle('active',x.textContent===analysis));
+ // Native wheel/studio mutations also call renderAnalysis. Keep the numerical
+ // rows mounted so a queued refresh cannot interrupt scrolling or reset folds.
+ if(analysis==='Tablolar'){
+  const existing=d.querySelector('.numericPositions'),data=api().chartData();
+  const rows=existing?[...existing.tBodies[0].rows]:[];
+  if(existing&&rows.length===data.length){
+   for(const [i,p] of data.entries()){const [label,value]=rows[i].cells,text=p.glyph+' '+p.name;if(label.textContent!==text)label.textContent=text;if(value.dataset.position!==p.position){value.innerHTML=p.position;value.dataset.position=p.position}}
+   return;
+  }
+ }
+ if(!['Açı Kalıpları','Harita Şekli'].includes(analysis)||!d.querySelector('.r40Body'))d.replaceChildren();
  if(analysis==='Konumlar'&&api().rings()){mirror(nativeDoc().getElementById('positions'),d);return}
  if(analysis==='Konumlar'){const g=nativeDoc().getElementById('groups');if(g.children[0]&&!g.children[0].classList.contains('on'))g.children[0].click();for(const p of api().chartData()){const row=el('div',null,'resultRow'),pos=el('span');pos.append(document.createTextNode(p.glyph+' '+p.name+' · '));const val=el('span');val.innerHTML=p.position;pos.append(val);const info=button('ⓘ',()=>showPointInfo(p.index));info.setAttribute('aria-label',p.name+' bilgisi');const c=el('input');c.type='checkbox';c.checked=p.checked;c.onchange=()=>{api().layer('hide'+p.index,c.checked);refreshChart()};row.append(pos,info,c);d.append(row)}}
  else if(analysis==='Evler'){const b=nativeDoc().getElementById('groups');if(b.children[2]&&!b.children[2].classList.contains('on'))b.children[2].click();mirror(nativeDoc().getElementById('positions'),d)}
@@ -425,7 +436,7 @@ function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');if(!['A�
  }
  else if(analysis==='Açılar'){d.append(button('Açı matrisi',()=>safe(()=>openNativePage(59,'Açı matrisi'))),button('Paralel ve kontraparalel',()=>safe(()=>openNativePage(10,'Paralel açılar'))))}
  else {
- const table=el('table',null,'numericPositions'),head=el('thead'),hr=el('tr');for(const title of ['Gezegen','Konum'])hr.append(el('th',title));head.append(hr);table.append(head);const body=el('tbody');for(const p of api().chartData()){const row=el('tr'),value=el('td');value.innerHTML=p.position;row.append(el('td',p.glyph+' '+p.name),value);body.append(row)}table.append(body);d.append(table);
+ const table=el('table',null,'numericPositions'),head=el('thead'),hr=el('tr');for(const title of ['Gezegen','Konum'])hr.append(el('th',title));head.append(hr);table.append(head);const body=el('tbody');for(const p of api().chartData()){const row=el('tr'),value=el('td');value.innerHTML=p.position;value.dataset.position=p.position;row.append(el('td',p.glyph+' '+p.name),value);body.append(row)}table.append(body);d.append(table);
  for(const [title,items] of [
  ['Açılar ve deklinasyon',[['Açı matrisi',59],['Paralel ve kontraparalel',10]]],
  ['Elementler ve nitelikler',[['Element ve nitelik puanları',11]]],
