@@ -526,10 +526,14 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.ok((await page.locator('#detailContent').innerText()).includes('Natal'));
   assert.ok((await page.locator('#detailContent').innerText()).includes('Güneş'));
   await page.locator('#closeDetail').click();
-  await page.locator('#zoomIn').click();
-  assert.ok(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.chartZoom())>1);
-  assert.equal(await page.locator('#workspace .chart svg').evaluate(x=>x.outerHTML),await native.locator('#wheel svg').evaluate(x=>x.outerHTML));
+  const wheel=page.locator('#workspace .chart svg'),viewport=page.locator('#workspace .chart');
+  const originalWidth=(await wheel.boundingBox()).width,frameWidth=(await viewport.boundingBox()).width;
+  for(let i=0;i<16;i++)await page.locator('#zoomIn').click();
+  assert.ok(Math.abs((await wheel.boundingBox()).width/originalWidth-5)<.05);
+  assert.ok(Math.abs((await viewport.boundingBox()).width-frameWidth)<1);
   await page.locator('#zoomReset').click();
+  assert.ok(Math.abs((await wheel.boundingBox()).width-originalWidth)<1);
+  assert.equal(await wheel.evaluate(x=>x.outerHTML),await native.locator('#wheel svg').evaluate(x=>x.outerHTML));
   await page.locator('#viewOptions').click();
   const pngPending=page.waitForEvent('download');
   await page.getByRole('button',{name:'PNG olarak dışa aktar',exact:true}).click();
