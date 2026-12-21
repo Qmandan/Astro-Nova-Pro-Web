@@ -73,7 +73,7 @@ function mirror(root,dest,variant=''){
    }
    return false;
  }
- const copy=root.cloneNode(true), a=[root,...root.querySelectorAll('*')], b=[copy,...copy.querySelectorAll('*')]; const ids=new Map();
+ const copy=root.cloneNode(true);for(const node of copy.querySelectorAll('svg text')){if(/^[♈-♓☉☽☿♀♂♃♄♅♆♇☊☋]$/u.test(node.textContent.trim())){node.textContent=node.textContent.trim()+'\uFE0E';node.style.fontFamily='Arial, DejaVu Sans, Noto Sans Symbols 2, sans-serif';node.style.fontVariantEmoji='text'}} const a=[root,...root.querySelectorAll('*')], b=[copy,...copy.querySelectorAll('*')]; const ids=new Map();
  for(let i=0;i<a.length;i++){const source=a[i],target=b[i];mirrorMap.set(target,source);if(target.id){ids.set(target.id,'native-ui-'+target.id);target.id=ids.get(target.id)}if(source instanceof frame.contentWindow.HTMLInputElement||source instanceof frame.contentWindow.HTMLSelectElement||source instanceof frame.contentWindow.HTMLTextAreaElement){if(source.type!=='file')target.value=source.value;if('checked'in source)target.checked=source.checked;target.removeAttribute('form')}if(source.tagName==='DETAILS')target.open=source.open;for(const v of [...target.attributes])if(v.name.startsWith('on'))target.removeAttribute(v.name);}
  for(const t of b){for(const attr of ['for','list','aria-controls','aria-labelledby'])if(ids.has(t.getAttribute(attr)))t.setAttribute(attr,ids.get(t.getAttribute(attr)));}
  const old=dest.querySelector(':focus'), oldId=old?.id, caret=old?.selectionStart, oldIndex=Array.from(dest.querySelectorAll('input,select,textarea,button')).indexOf(old); const wrap=el('div',null,'native-work');wrap.append(copy);dest.replaceChildren(wrap);
