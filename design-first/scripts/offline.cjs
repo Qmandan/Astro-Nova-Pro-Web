@@ -239,6 +239,20 @@ const server=http.createServer((req,res)=>{
   await page.locator('#indicatorOptions').click();
   for(const dims of [{width:360,height:800},{width:430,height:932},{width:844,height:390}]){await page.setViewportSize(dims);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('#more').isVisible());const r=await page.locator('#more').boundingBox();assert.ok(r.x>=-1&&r.x+r.width<=dims.width+1&&r.y+r.height<=dims.height+2);await page.locator('#viewOptions').click();await page.getByRole('button',{name:'Tam ekran',exact:true}).click();await page.locator('#workspace.anp-fullscreen').waitFor();await page.locator('#viewOptions').click();await page.locator('#workspace:not(.anp-fullscreen)').waitFor()}
   console.log('PASS 360/430px portrait and landscape navigation, isolated settings and fullscreen return while offline');
+  for(const dims of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932},{width:844,height:390}]){
+   await page.setViewportSize(dims);
+   await page.locator('#analysisTabs').getByRole('button',{name:'Tablolar',exact:true}).click();
+   const last=page.locator('.numericPositions tbody tr').last();
+   await last.scrollIntoViewIfNeeded();
+   const geometry=await last.evaluate(e=>{const r=e.getBoundingClientRect(),n=document.querySelector('.mobile-nav').getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,navTop:n.top,navBottom:n.bottom,width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth}});
+   assert.ok(geometry.scrollWidth<=geometry.width+1,JSON.stringify({dims,geometry}));
+   assert.ok(geometry.top>=-1&&geometry.bottom<=geometry.height+1,JSON.stringify({dims,geometry}));
+   assert.ok(geometry.navBottom<=geometry.height+2,JSON.stringify({dims,geometry}));
+   assert.ok(geometry.bottom<=geometry.navTop+1, 'Last numerical row overlaps navigation: '+JSON.stringify({dims,geometry}));
+   await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
+  }
+  console.log('PASS last numerical row accessible above navigation at five viewport sizes');
+
   await page.setViewportSize({width:430,height:932});
   // Stage 7 migration readiness: a new release waits while existing sessions
   // use the previous cache, then activates after every window is closed.
