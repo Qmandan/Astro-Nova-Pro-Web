@@ -33,7 +33,12 @@
     const changes={anCases:JSON.stringify(next),anDesignGroups:JSON.stringify(groups),...extra};
     const old=Object.fromEntries(Object.keys(changes).map(k=>[k,localStorage.getItem(k)]));
     try{for(const [k,v] of Object.entries(changes)){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}}
-    catch(e){for(const [k,v] of Object.entries(old))try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(_){}throw Error("Tarayıcı kaydı başarısız; işlemi tamamlayamadık.");}
+    catch(e){
+      // Restore in reverse write order; skip unchanged keys to minimize storage pressure.
+      let rollbackFailed=false;
+      for(const [k,v] of Object.entries(old).reverse())try{if(localStorage.getItem(k)===v)continue;if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(_){rollbackFailed=true}
+      throw Error(rollbackFailed?"Tarayıcı kaydı başarısız; kayıtların geri alınması doğrulanamadı. Yedeğinizi koruyun ve uygulamayı yeniden açın.":"Tarayıcı kaydı başarısız; değişiklikler geri alındı.");
+    }
     cases=next;refreshPeopleProfiles();
   }
   function editGroup(action,oldName,newName){requireReady();const groups=groupsList();const old=groups.find(x=>personSearchKey(x)===personSearchKey(oldName));
@@ -56,7 +61,7 @@
     const zone=raw.atlasTimeZone??null;
     if(zone&&(typeof zone!=="string"||zone.length>100||!timezoneChoices(q.date,q.time,zone).includes(q.zone)||!timezoneChoices(q.transit,q.tt,zone).includes(q.tz)))throw Error("Yedekteki IANA ve UTC farkı uyuşmuyor.");
     const name=textField(raw.name,160,"Kişi adı"),personGroup=textField(raw.personGroup??"",60,"Grup",true).trim(),notes=textField(raw.notes??"",3000,"Not",true);
-    return {...snap(),p:q,refs:verifyRefs(raw.refs),name,at:typeof raw.at==="string"&&raw.at.length<=80?raw.at:new Date().toLocaleString("tr-TR"),personId:id(),personGroup,notes,timeAccuracy:raw.timeAccuracy==="rectified"&&q.birthTimeStatus==="Biliniyor"?"rectified":undefined,atlasTimeZone:zone,threshold:[0.01,0.1,1,10,30,60].includes(raw.threshold)?raw.threshold:60,eventStep:[8,24,48,96].includes(raw.eventStep)?raw.eventStep:8,mode:0,group:0,tab:0,orders:{2:[0,1],4:[0,2,1]},ringLinks:{},filterMode:0};
+    return {...snap(),p:q,refs:verifyRefs(raw.refs),name,at:typeof raw.at==="string"&&raw.at.length<=80?raw.at:new Date().toLocaleString("tr-TR"),personId:id(),personGroup,notes,timeAccuracy:raw.timeAccuracy==="rectified"&&q.birthTimeStatus==="Biliniyor"?"rectified":undefined,atlasTimeZone:zone,threshold:[0.01,0.1,1,10,30,60].includes(raw.threshold)?raw.threshold:60,eventStep:[8,24,48,96].includes(raw.eventStep)?raw.eventStep:8,mode:0,group:0,tab:0,orders:{2:[0,1],4:[0,2,1]},ringLinks:{},filterMode:0,studio:null};
   }
   // Bound imported config to plain JSON; reject markup and prototype keys in native study settings.
   function dataTree(x,depth=0){if(depth>12)throw Error("Yedek veri derinliği geçersiz.");if(x===null||typeof x==="boolean")return x;if(typeof x==="number"&&Number.isFinite(x)&&Math.abs(x)<=1e12)return x;if(typeof x==="string"&&x.length<=10000&&!/[<>]/.test(x))return x;if(Array.isArray(x)&&x.length<=4000)return x.map(v=>dataTree(v,depth+1));
@@ -90,23 +95,25 @@
   }
   function importPlan(data,full){
     requireReady();if(!data||typeof data!=="object"||data.format!==(full?"AstroNovaDL06C1":"AstroNova1")||!Array.isArray(data.profiles)||data.profiles.length>1000)throw Error("Yedek biçimi geçersiz.");
+    if(data.groups!==undefined&&(!Array.isArray(data.groups)||data.groups.length>1000))throw Error("Grup arşivi geçersiz.");
+    if(full&&data.theme!==undefined&&!["light","dark"].includes(data.theme))throw Error("Görünüm teması geçersiz.");
     const people=data.profiles.map(verifyProfile),analyses=full?(Array.isArray(data.analyses)&&data.analyses.length<=1000?data.analyses.map(validateStudy):(()=>{throw Error("Analiz arşivi geçersiz.")})()):[];
-    const groups=groupsList();for(const name of [...(Array.isArray(data.groups)?data.groups:[]),...people.map(r=>r.personGroup).filter(Boolean)]){
+    const groups=groupsList(),oldGroupCount=groups.length;for(const name of [...(Array.isArray(data.groups)?data.groups:[]),...people.map(r=>r.personGroup).filter(Boolean)]){
       const v=groupName(name);if(!groups.some(n=>personSearchKey(n)===personSearchKey(v)))groups.push(v);
     }
     const known=new Set(cases.filter(r=>!r.studio).map(identity)),studyKey=r=>JSON.stringify([r.name,r.p,r.studio]),knownStudies=new Set(cases.filter(r=>r.studio).map(studyKey));
     const additions=[],newAnalyses=[];for(const r of people){const k=identity(r);if(known.has(k))continue;known.add(k);additions.push(r);}
     for(const r of analyses){const k=studyKey(r);if(knownStudies.has(k))continue;knownStudies.add(k);newAnalyses.push(r);}
-    return {people:additions,analyses:newAnalyses,skipped:people.length+analyses.length-additions.length-newAnalyses.length,groups,settings:full?validateSettings(data.settings):null};
+    return {people:additions,analyses:newAnalyses,skipped:people.length+analyses.length-additions.length-newAnalyses.length,groups,groupsAdded:groups.length-oldGroupCount,settings:full?validateSettings(data.settings):null,theme:full?data.theme:undefined};
   }
   function applyImport(data,full){
     const plan=importPlan(data,full),s=plan.settings,old=clone(snap()),oldId=activePersonId;
     if(s){for(const [k,v] of Object.entries(s.calc))fields[k].value=v;if(!run(false)){restore(old,true);activePersonId=oldId;throw Error("Hesaplama ayarları geri yüklenemedi.");}}
-    const extra=s?{anDesignCalc:JSON.stringify(s.calc),anDesignOrbs:JSON.stringify(s.orbs),anChartView:JSON.stringify(s.view),anLayers:JSON.stringify(s.layers),anVisibilityR18:"1",...Object.fromEntries(Object.entries(s.extras).map(([k,v])=>[k,v===null?null:JSON.stringify(v)]))}:{};
+    const extra=s?{anDesignCalc:JSON.stringify(s.calc),anDesignOrbs:JSON.stringify(s.orbs),anChartView:JSON.stringify(s.view),anLayers:JSON.stringify(s.layers),anVisibilityR18:"1",...(plan.theme?{anDesignTheme:plan.theme}:{}),...Object.fromEntries(Object.entries(s.extras).map(([k,v])=>[k,v===null?null:JSON.stringify(v)]))}:{};
     try{transaction([...plan.people,...plan.analyses,...cases],plan.groups,extra);}
     catch(e){if(s){restore(old,true);activePersonId=oldId;}throw e}
     if(s){drawOptions=s.view;layerKeys=s.layers;custom=clone(s.extras.anFormula||[]);elementSessionH=null;applyOrbPrefs(s.orbs.chart,s.orbs.study,false);render();}
-    return {people:plan.people.length,analyses:plan.analyses.length,skipped:plan.skipped};
+    return {people:plan.people.length,analyses:plan.analyses.length,skipped:plan.skipped,groupsAdded:plan.groupsAdded};
   }
 
   window.AstroNative = Object.freeze({
@@ -185,6 +192,42 @@
     exportChart:()=> $("svgExport").click(),
     inspect:i=>inspectPoint(i),
     chartData:()=>{requireReady();const a=active();return names.slice(0,11).map((name,i)=>({name,glyph:glyph[i],index:i,position:a[i]?pos(a[i][0]):"—",checked:!layerKeys.includes("hide"+i)}));},
+    // Read only the original natal chart and checked ephemeris service. No parallel ephemeris or fallback engine.
+    technicalData:kind=>{
+      requireReady();
+      const a=chartDisplayTimeFilter(charts[0][E2],p.birthTimeStatus),J=dates[0],valid=Number.isFinite;
+      const x=i=>a[i]?.[0],label=i=>(glyph[i]?glyph[i]+" ":"")+names[i];
+      const degrees=v=>valid(v)?v.toFixed(6)+"°":"Eksik",speed=v=>valid(v)?v.toFixed(8)+"°/gün":"Eksik";
+      const result=(headers,rows,note="")=>({headers,rows,note:[chartTimeNotice(p.birthTimeStatus),note].filter(Boolean).join(" ").trim()});
+      if(kind==="coordinates"){
+        return result(["Gösterge","Burç","Zodyak boylamı","Tropikal boylam","Ekliptik enlem","Sağ açıklık (°)","Deklinasyon"],range(11).map(i=>{
+          let ecl=null,eq=null;
+          if(valid(x(i))){try{ecl=at(J,i);}catch{}try{eq=at(J,i,2048);}catch{}}
+          return [label(i),valid(x(i))?signNames[sign(x(i))]:"Eksik",degrees(x(i)),degrees(ecl?.[0]),degrees(ecl?.[1]),degrees(eq?.[0]),degrees(eq?.[1])];
+        }),"Zodyak boylamı seçili zodyağa göredir. Fiziksel ekliptik ve ekvatoryal koordinatlar tropikaldir. Sağ açıklık derece olarak verilir; eksik veri başka motorla tamamlanmaz.");
+      }
+      if(kind==="speeds")return result(["Gösterge","Boylam hızı","Yön"],range(11).map(i=>{const v=valid(x(i))?a[i]?.[1]:null;return [label(i),speed(v),!valid(v)?"Eksik":v<0?"Retrograd":v>0?"İleri":"Sıfır hız"];}),"Seçili zodyaktaki anlık günlük boylam hareketi. Kesin durağanlık zamanı için ayrı Durağanlıklar taramasını kullanın.");
+      if(kind==="houses")return result(["Nokta","Zodyak boylamı","Burç"],range(14,17).map(i=>[names[i],degrees(x(i)),valid(x(i))?signNames[sign(x(i))]:"Eksik"]),"Ev sistemi: "+p.h+". Doğum saati bilinmiyorsa ev ve eksenler eksik gösterilir.");
+      if(kind==="distances"||kind==="midpoints"){
+        const rows=[];
+        for(let i=0;i<11;i++)for(let k=i+1;k<11;k++){
+          const v=x(i),w=x(k),ok=valid(v)&&valid(w);
+          if(kind==="distances")rows.push([label(i),label(k),degrees(ok?Math.abs(diff(v,w)):null)]);
+          else{const m=ok?shortArcMidpoint(v,w):null;rows.push([label(i),label(k),degrees(m),degrees(valid(m)?mod2(m+180):null)]);}
+        }
+        return kind==="distances"?result(["Gösterge A","Gösterge B","Kısa yay uzaklığı"],rows,"Orb filtresi uygulanmaz; 0–180° arasında tüm çiftler."):result(["Gösterge A","Gösterge B","Kısa yay orta noktası","Karşıt nokta"],rows,"Tam karşıtlıkta tekil kısa yay orta noktası bulunmaz; belirsiz değerler eksik olarak işaretlenir.");
+      }
+      if(kind==="dignities"){
+        let sect=null;if(birthTimeStatus(p.birthTimeStatus)!=="Bilinmiyor")try{sect=lotSect(J,E2,+p.lon,+p.lat);}catch{}if(sect!==0&&sect!==1)sect=null;
+        const model=[0,1,2,3].includes(cfg.tripMode)?cfg.tripMode:0;
+        const modelNames=["Dorotheus · sekt ana yöneticisi","Dorotheus · üç yönetici","Ptolemaios · ana yönetici","Ptolemaios · su: Mars + sekt ortağı"];
+        return result(["Gezegen","Yönetici","Yücelim","Üçlü","Sınır","Yüz"],range(7).map(i=>{
+          const d=sect===null||!valid(x(i))?null:classicalDignities(x(i),sect,model);
+          return [label(i),...(d?d.map(ks=>ks.map(k=>names[k]).join(" / ")||"—"):Array(5).fill("Eksik"))];
+        }),sect===null?"Gündüz/gece belirlenemedi; asaletler hesaplanmadı.":(sect===1?"Gündüz":"Gece")+" haritası · "+modelNames[model]+". Mısır sınırları ve Kalde yüzleri. Hücreler gezegen konumunun asalet yöneticilerini gösterir.");
+      }
+      throw Error("Bilinmeyen teknik tablo.");
+    },
     snapshot:()=>{requireReady();return currentSnap();},
     loadSnapshot:s=>{requireReady();restore({...clone(s),studio:null,mode:0,group:0,tab:0},true);activePersonId=s.personId||null;},
     list:()=>{ensurePeopleIds();return cases.map((c,i)=>({index:i,personId:c.personId,name:c.name,p:clone(c.p),at:c.at,studio:!!c.studio,personGroup:c.personGroup||"",notes:c.notes||"",atlasTimeZone:c.atlasTimeZone||"",timeAccuracy:c.timeAccuracy})).filter(c=>!c.studio)},
@@ -260,7 +303,16 @@
     },
     exportPeople,
     exportWorkspace:()=>({...exportPeople(),format:"AstroNovaDL06C1",analyses:cases.filter(r=>r.studio).map(r=>clone(r)),settings:settingsBackup()}),
-    previewImport:(data,full)=>{const x=importPlan(data,full);return {people:x.people.length,analyses:x.analyses.length,skipped:x.skipped};},
+    previewImport:(data,full)=>{
+      const x=importPlan(data,full),changes=[];
+      if(x.settings){
+        const add=(label,before,after)=>{if(before!==after)changes.push({label,before:String(before),after:String(after)})};
+        for(const [key,label] of [["engine","Motor"],["z","Zodyak"],["h","Ev sistemi"],["node","Ay düğümü"]])add(label,p[key],x.settings.calc[key]);
+        add("Harita orbu",drawOptions.orb,x.settings.orbs.chart);add("Analiz orbu",orb,x.settings.orbs.study);
+        if(x.theme)add("Tema",localStorage.getItem("anDesignTheme")==="light"?"Açık":"Koyu",x.theme==="light"?"Açık":"Koyu");
+      }
+      return {people:x.people.length,analyses:x.analyses.length,skipped:x.skipped,groupsAdded:x.groupsAdded,changes};
+    },
     importArchive:applyImport,
     orbPrefs:()=>({chart:drawOptions.orb,study:orb}),
     setOrbPrefs:(chart,study)=>{requireReady();applyOrbPrefs(Number(chart),Number(study));},

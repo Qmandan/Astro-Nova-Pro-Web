@@ -230,3 +230,98 @@ main[hidden],section[hidden],form[hidden]{display:none!important}
 #workspace .chart,#workspace .chart svg{touch-action:none}
 .numericPositions{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.numericPositions td,.numericPositions th{padding:7px;text-align:left;border-bottom:1px solid var(--line)}
 @media (max-width:700px), (max-width:950px) and (orientation:landscape) and (max-height:500px){body{height:100dvh;overflow:hidden;display:flex;flex-direction:column}header,.mobile-nav{flex:none}.layout{flex:1;min-height:0;overflow:hidden}#workspace{min-height:0;max-height:100%;overflow-y:auto;overscroll-behavior:contain}#analysisPanel{padding-bottom:12px}.mobile-nav{position:relative;inset:auto;z-index:15;background:var(--panel);isolation:isolate}header #compactRight #personInfoDetails{font-size:11px}}
+
+/* Fixed square viewport: visual scaling never participates in layout. */
+#workspace:not(.anp-fullscreen) .chart{height:auto;aspect-ratio:1/1;max-height:none;position:relative;overflow:hidden;display:block}
+#workspace .chart svg{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;transform-origin:50% 50%;touch-action:none}
+@media (max-width:700px), (max-width:950px) and (orientation:landscape) and (max-height:500px){
+body{height:100dvh;min-height:0;max-height:100dvh;overflow:hidden}
+.layout{height:0;min-height:0;flex:1 1 0;display:flex;flex-direction:column;overflow:hidden}
+#workspace:not(.anp-fullscreen){height:100%;max-height:100%;min-height:0;flex:1 1 0;overflow:auto;box-sizing:border-box;padding-bottom:20px}
+#workspace:not(.anp-fullscreen) .chart{width:100%;height:auto;aspect-ratio:1/1;max-height:none;flex:0 0 auto}
+.mobile-nav{position:relative;flex:0 0 auto;bottom:auto;inset:auto;margin:0}
+}
+
+.dialViewport{position:relative;width:100%;max-width:640px;aspect-ratio:1;overflow:hidden;touch-action:none;margin:auto}.dialViewport svg{position:absolute;inset:0;width:100%!important;height:100%!important;max-height:none!important;max-width:none!important;transform-origin:center;touch-action:none}.dialViewport + .tabs{margin:5px 0;justify-content:center}.dialViewport + .tabs button{min-width:44px}
+
+/* Shared module section design */
+#studioYBody .anpSection{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:0;margin:8px 0;overflow:hidden}
+#studioYBody .anpSectionTitle,#studioYTools summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px;cursor:pointer;font-weight:500}
+#studioYBody summary::-webkit-details-marker,#studioYTools summary::-webkit-details-marker{display:none}
+#studioYBody .anpSectionTitle::before{content:'☷';color:var(--accent);font-size:17px}
+#studioYBody .anpSectionTitle::after,#studioYTools summary::after{content:'›';margin-left:auto;color:var(--muted);font-size:22px;line-height:1}
+#studioYBody details[open]>.anpSectionTitle::after,#studioYTools details[open]>summary::after{transform:rotate(90deg)}
+#studioYBody .anpSectionContent{padding:10px;max-height:min(60dvh,540px);overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line);min-width:0}
+#studioYBody .anpSectionContent table{max-width:none}
+#studioYBody .anpDialSettings>.anpSectionContent{max-height:65dvh}
+#studioYBody .native-work:has(.dialViewport) .twocol{display:flex;flex-direction:column;gap:8px}
+#studioYBody .native-work:has(.dialViewport) .wheel{width:100%;min-width:0}
+#studioYTools{position:relative;top:auto;flex-shrink:0}
+
+/* Independent aspect matrix scrolling; preserve row and column labels. */
+#studioYBody, #studioYBody .native-work {min-width:0;max-width:100%}
+#studioYBody .aspectMatrixScroll {width:100%;max-width:100%;min-width:0;max-height:min(60dvh,540px);overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;isolation:isolate}
+#studioYBody .aspectMatrixScroll table {width:max-content;min-width:100%;max-width:none;border-collapse:separate;border-spacing:0}
+#studioYBody .aspectMatrixScroll :is(td,th){white-space:nowrap;min-width:3rem}
+#studioYBody .aspectMatrixScroll tr > :first-child {position:sticky;left:0;z-index:2;background:var(--panel,#fff)}
+#studioYBody .aspectMatrixScroll :is(thead tr,tbody tr:first-child) > th {position:sticky;top:0;z-index:3;background:var(--panel,#fff)}
+#studioYBody .aspectMatrixScroll :is(thead tr,tbody tr:first-child) > th:first-child {left:0;z-index:4}
+
+/* Technical tables — same cards and isolated scrolling as the module studios. */
+#analysisRows .technicalContext,#analysisRows .technicalNote{color:var(--muted);font-size:12px;line-height:1.45;margin:6px 5px 10px;overflow-wrap:anywhere}
+#analysisRows .technicalMenu{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0;padding:4px}
+#analysisRows .technicalCard{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+#analysisRows .technicalTitle{width:100%;min-height:46px;display:flex;align-items:center;gap:10px;text-align:left;white-space:normal;padding:12px;border:0;border-radius:0;background:transparent;font-weight:500}
+#analysisRows .technicalTitle[aria-expanded=true]{color:var(--accent)}
+#analysisRows .technicalTitle:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#analysisRows .technicalIcon{color:var(--accent);font-size:17px;flex:none}
+#analysisRows .technicalChevron{margin-left:auto;color:var(--muted);font-size:22px;line-height:1;flex:none}
+#analysisRows .technicalPanel{min-width:0;padding:8px;border-top:1px solid var(--line)}
+#analysisRows .technicalPanel[hidden]{display:none!important}
+#analysisRows .technicalTableScroll{width:100%;max-width:100%;min-width:0;max-height:min(55dvh,500px);overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;isolation:isolate}
+#analysisRows .technicalTableScroll table{width:max-content;min-width:100%;max-width:none;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+#analysisRows .technicalTableScroll :is(th,td){white-space:nowrap;padding:8px;text-align:left}
+#analysisRows .technicalTableScroll tbody th{font-weight:500}
+#analysisRows .technicalTableScroll tr > :first-child{position:sticky;left:0;z-index:2;background:var(--panel)}
+#analysisRows .technicalTableScroll thead th{position:sticky;top:0;z-index:3;background:var(--panel)}
+#analysisRows .technicalTableScroll thead th:first-child{z-index:4}
+
+/* One section language across native results, medical projections and modal details. */
+:is(#studioYBody,#detailContent) .anpSection,
+#studioYTools > details{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:0;margin:8px 0;overflow:hidden}
+:is(#studioYBody,#detailContent) .anpSectionTitle,
+#studioYTools > details > summary{min-height:46px;box-sizing:border-box;list-style:none;display:flex;align-items:center;gap:10px;padding:12px;cursor:pointer;font-weight:500;overflow-wrap:anywhere;white-space:normal}
+:is(#studioYBody,#detailContent) .anpSectionTitle::-webkit-details-marker,#studioYTools summary::-webkit-details-marker{display:none}
+:is(#studioYBody,#detailContent) .anpSectionTitle::before,#studioYTools > details > summary::before{content:'☷';color:var(--accent);font-size:17px;flex:none}
+:is(#studioYBody,#detailContent) .anpSectionTitle::after,#studioYTools > details > summary::after{content:'›';margin-left:auto;color:var(--muted);font-size:22px;line-height:1;flex:none}
+:is(#studioYBody,#detailContent) .anpSection[open] > .anpSectionTitle,#studioYTools > details[open] > summary{color:var(--accent)}
+:is(#studioYBody,#detailContent) .anpSection[open] > .anpSectionTitle::after,#studioYTools > details[open] > summary::after{transform:rotate(90deg)}
+:is(#studioYBody,#detailContent) .anpSectionTitle:focus-visible,#studioYTools > details > summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+:is(#studioYBody,#detailContent) .anpSectionContent{min-width:0;max-width:100%;padding:10px;max-height:min(55dvh,500px);overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
+:is(#studioYBody,#detailContent) .anpSectionContent > *{min-width:0}
+:is(#studioYBody,#detailContent) .anpSectionContent table{max-width:none}
+:is(#studioYBody,#detailContent) .native-table-scroll{max-width:100%;overscroll-behavior-x:contain}
+#studioYTools > details > :not(summary){margin:8px 10px}
+
+/* Keep the result area reachable even when transit/report controls are expanded. */
+#studioYTools{max-height:min(44dvh,400px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box}
+
+/* Search and catalog return controls preserve the approved tile design. */
+.catalogSearchRow{display:flex;align-items:center;gap:8px;min-width:0}
+.catalogSearchRow .catalog-search{flex:1;min-width:0}
+#moduleSearch::-webkit-search-cancel-button{appearance:none}
+#clearModuleSearch{flex:none;min-width:42px;min-height:42px;font-size:24px;padding:4px}
+#clearModuleSearch[hidden]{display:none!important}
+#categoryJump button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+#moduleSearchCount{margin:2px 3px 0;font-size:12px}
+.catalogSearchRow:focus-within .catalog-search{border-color:var(--accent)}
+.module-tile:focus-visible,#categoryJump button:focus-visible,#clearModuleSearch:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* Validated archive preview in the same panel design as the rest of the application. */
+.archivePreview{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:10px 0;overflow-wrap:anywhere}
+.archivePreview[hidden]{display:none!important}
+.archivePreviewGrid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;margin:0}
+.archivePreviewGrid dt,.archivePreviewGrid dd{margin:0}
+.archivePreviewGrid dd{font-variant-numeric:tabular-nums;font-weight:600;color:var(--accent);text-align:right}
+.archivePreview h3{margin:14px 0 6px;font-size:14px}
+.archivePreview ul{padding-inline-start:20px;margin:5px 0}

@@ -29,3 +29,32 @@ Stage 2 binds real transit date/time and UTC to the original run() function, rea
 - Content-addressed service worker caches the entire generated release, including the exact native runtime HTML and approved shell. Correct path lookup serves the iframe on offline cold visits, and updates wait for active clients to close. Existing manifest identity/scope and native localStorage remain unchanged.
 - Automated Chrome coverage includes the prior acceptance suite, every catalog tile, nested GitHub Pages scope and offline engine/atlas/storage, portrait/landscape and offline update. Separate WebKit mobile-viewport acceptance is a browser-engine simulation, not physical iPhone installation testing.
 - Production remains unchanged; the independent source validation and any method labeled partial by the original application are not altered by this interface integration.
+
+## Stages 7–8
+- Shared chart and dial touch navigation, visual zoom and pan, mobile layout bounds, isolated menu scrolling, and the original 99 catalog routes were exercised across the staging browser suites.
+- The technical tab contains six native-data natal tables and nine original analysis links. Coordinates, speeds, house positions, distances, midpoints and essential dignities use the retained native engine and selected calculation settings; missing values remain explicit. Table scroll regions have sticky labels and do not replace mounted rows during unchanged refreshes.
+- Stage 8 passed menu audit, Chromium and mobile WebKit offline acceptance at commit `7cbd61346b2a27f92dc2ad81924585259a375301`.
+
+## Stage 9
+- Shared section cards extend to projected medical panels, element weights, native detail dialogs and studio tools. Native details/summary controls retain their genuine native actions and keyboard semantics.
+- In the same projected module, scroll offsets and the presentation-only dial group are retained across native result rebuilds. Native calculation state and open/closed source controls are not replaced with a second set of values. New modules start at the top.
+- Added acceptance assertions for native asteroid-section refresh, bounded section scrolling, independent dial group and element controls. Pending staging validation; production remains unchanged.
+
+## Stage 10
+- Stage 9 passed Chrome, WebKit, offline update and all 100 menu entry audits (the workflow's historical step label says 99) (`5c9cf96b7fa111a436f366a93d7cebc6764080cb`).
+- Global catalog search uses all existing approved labels, translated keywords and group aliases. Token order, accents and decimal punctuation are normalized; exact group and tile order are unchanged. The live result count, active category, clear button and Enter behavior make selection explicit.
+- Module back returns to the exact preceding catalog query, group, list scroll, category strip and originating tile focus. Direct chart entry and explicit catalog navigation continue to start a fresh context.
+- New acceptance tests exercise bilingual search, no-results and clear, keyboard direct opening, exact category/scroll return, and network-free search/return in Chromium and WebKit. Staging only; awaiting CI validation.
+
+## Stage 11
+- Stage 10 passed the full staging browser, offline and 100-tile audit at `de5c621f8f7adef7d5e3feb596160bfa428aaaeb`.
+- Archive import now validates group structure and optional workspace theme, shows accepted records, duplicates, groups and calculation/orb/theme changes before writing. Existing records are not overwritten.
+- Workspace theme joins the native storage transaction. Failed writes restore changed keys in reverse order, keep the file available for retry after verified rollback, and report an unverified rollback explicitly rather than claiming data safety.
+- Acceptance covers mixed valid/invalid archives, simulated storage quota failure, retry, workspace rollback and offline duplicate-only import. Actual device quota and browser storage eviction are not simulated; keep external backups. Pending staging validation.
+
+## Stage 12 — release candidate and publication gate
+- Stage 11 passed Chrome, mobile WebKit, offline acceptance and the 100-menu audit at `72130540a0237a720d59bb9cf4cdfef13b80e2bb`.
+- Each independent test suite records byte sizes and SHA-256 hashes for its entire release, tied to the exact commit and content-addressed worker release ID. The release-check job downloads the Chrome-tested website, matches it against all three manifests, and confirms that corrupted or missing assets are rejected. The PWA identity, local icons and complete cache list are verified.
+- The final Pages deployment, if explicitly requested on main, downloads and verifies that exact tested artifact instead of rebuilding it on another runner. Publishing remains disabled on staging pushes.
+- The old static deployment is now explicitly labeled legacy rollback and requires deliberate confirmation on main; neither workflow publishes during staging tests.
+- Production remains unchanged. Browser-engine simulation does not replace physical Android/iPhone acceptance. Before final release: export a personal workspace backup; confirm main has no unique conflicting content; merge the validated candidate and run the gated publication workflow on main. Verify the same Pages URL, installed PWA update behavior, original saved persons, offline startup and core charts on the physical device. Do not use legacy rollback unless specifically requested.

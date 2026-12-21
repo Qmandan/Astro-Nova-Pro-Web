@@ -1,4 +1,4 @@
-name: DL-06C design-first staging
+name: Astro Nova Pro design-first release candidate
 concurrency:
   group: dl06c-stage-${{ github.ref }}
   cancel-in-progress: true
@@ -39,12 +39,22 @@ jobs:
           node design-first/scripts/smoke.cjs
       - name: Offline PWA and atomic release update
         run: node design-first/scripts/offline.cjs
+      - name: Seal exact tested release files
+        run: python design-first/scripts/verify_release.py --write --commit "${{ github.sha }}"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: AstroNovaPro-DL06C-design-first-stage6
+          name: AstroNovaPro-tested-release
           path: |
             design-preview/
+            design-preview-release.json
+          if-no-files-found: error
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: AstroNovaPro-preview-screenshots
+          path: |
             design-preview-mobile.png
             design-preview-offline.png
   webkit:
@@ -67,11 +77,16 @@ jobs:
           npx playwright install webkit
       - name: Mobile WebKit offline acceptance
         run: node design-first/scripts/offline.cjs --webkit
+      - name: Record WebKit tested file hashes
+        run: python design-first/scripts/verify_release.py --write --report design-preview-webkit-release.json --commit "${{ github.sha }}"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: AstroNovaPro-DL06C-stage6-webkit
-          path: design-preview-webkit.png
+          name: AstroNovaPro-webkit-preview
+          path: |
+            design-preview-webkit.png
+            design-preview-webkit-release.json
+          if-no-files-found: error
   menu-audit:
     runs-on: windows-latest
     timeout-minutes: 15
@@ -88,21 +103,55 @@ jobs:
           python design-first/scripts/build.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm install --no-save playwright
-      - name: All 99 approved menu entries
+      - name: All 100 approved menu entries
         run: node design-first/scripts/audit.cjs
+      - name: Record menu audit tested file hashes
+        run: python design-first/scripts/verify_release.py --write --report design-preview-menu-release.json --commit "${{ github.sha }}"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: AstroNovaPro-DL06C-stage6-menu-audit
-          path: design-preview-menu-audit.json
+          name: AstroNovaPro-menu-audit
+          path: |
+            design-preview-menu-audit.json
+            design-preview-menu-release.json
+          if-no-files-found: error
+  release-check:
+    needs: [validate, webkit, menu-audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: AstroNovaPro-tested-release
+          path: verified-release
+      - uses: actions/download-artifact@v4
+        with:
+          name: AstroNovaPro-webkit-preview
+          path: webkit-proof
+      - uses: actions/download-artifact@v4
+        with:
+          name: AstroNovaPro-menu-audit
+          path: menu-proof
+      - name: Verify exact package matches all three acceptance suites
+        run: |
+          python design-first/scripts/verify_release.py --root verified-release/design-preview --report verified-release/design-preview-release.json --commit "${{ github.sha }}" --self-test
+          python design-first/scripts/verify_release.py --root verified-release/design-preview --report webkit-proof/design-preview-webkit-release.json --commit "${{ github.sha }}"
+          python design-first/scripts/verify_release.py --root verified-release/design-preview --report menu-proof/design-preview-menu-release.json --commit "${{ github.sha }}"
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'
-    needs: [validate, webkit, menu-audit]
+    needs: [release-check]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: write
       id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -111,11 +160,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python design-first/scripts/build.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: AstroNovaPro-tested-release
+          path: verified-release
+      - name: Verify package before publishing (no rebuild)
+        run: python design-first/scripts/verify_release.py --root verified-release/design-preview --report verified-release/design-preview-release.json --commit "${{ github.sha }}"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: design-preview
+          path: verified-release/design-preview
       - name: Deploy tested release
         id: deployment
         uses: actions/deploy-pages@v4

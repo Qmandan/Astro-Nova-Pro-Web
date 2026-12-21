@@ -10,27 +10,64 @@ function fail(e){delete $('detail').dataset.nativeModal;const p=el('p',e?.messag
 function safe(fn){try{if(!apiReady)throw Error('Hesaplama motoru henüz hazır değil.');return fn()}catch(e){fail(e)}}
 function compactHeader(){const h=document.querySelector('header'),bar=document.querySelector('.personbar'),right=el('div'),buttons=el('div');right.id='compactRight';buttons.id='compactButtons';buttons.append($('personA'),$('personB'),$('theme'));right.append(buttons,bar);h.append(right);$('personInfoDetails').hidden=false;h.querySelector('.brand small').textContent='';$('personInfoOpen').onclick=()=>openPeople();$('personName').onclick=()=>openPeople();$('personInfoToggle').onclick=()=>{$('personInfoDetails').hidden=!$('personInfoDetails').hidden}}
 compactHeader();
-function setTheme(mode){document.body.classList.toggle('light',mode==='light');$('theme').textContent=mode==='light'?'☾':'☀';try{localStorage.setItem('anDesignTheme',mode)}catch{}}
+function setTheme(mode,persist=true){document.body.classList.toggle('light',mode==='light');$('theme').textContent=mode==='light'?'☾':'☀';if(persist)try{localStorage.setItem('anDesignTheme',mode)}catch{}}
 try{setTheme(localStorage.getItem('anDesignTheme')==='light'?'light':'dark')}catch{}
 $('theme').onclick=()=>setTheme(document.body.classList.contains('light')?'dark':'light');
 function status(){const s=api().state();$('screenTitle').textContent=({0:'Doğum Haritası',1:'Transit',2:'Çift Harita',4:'Üçlü Harita'})[s.mode]||'Harita';$('personInfoOpen').textContent=(s.name&&s.name!=='Adsız kişi'?s.name:'Kişi '+selected);$('personInfoDetails').textContent=[s.p.date,s.p.time,s.p.place,'UTC'+s.p.zone].join(' · ');$('personA').classList.toggle('active',selected==='A');$('personB').classList.toggle('active',selected==='B')}
 let lastChartControls="";
 let chartMarkup='',ignoreChartClick=0;
 function showPointInfo(index,overlay=false){safe(()=>{if(overlay)api().inspectOverlay(index);else api().inspect(index);refreshChart();const doc=nativeDoc();if(doc.getElementById('modal').open||doc.getElementById('minorCard').open){syncModal();return}const info=api().inspector();const d=detailForm('Gösterge bilgisi');mirror(info,d,'point-info');const root=d.querySelector('#native-ui-inspector');if(root)root.hidden=false})}
-function refreshChart(){if(!apiReady)return;const svg=nativeDoc().querySelector('#wheel svg');if(!svg)return;const markup=svg.outerHTML;if(chartMarkup!==markup||!chart.querySelector('svg')){chartMarkup=markup;const copy=svg.cloneNode(true);chart.replaceChildren(copy);copy.addEventListener('click',e=>{if(Date.now()<ignoreChartClick)return;const p=e.target.closest('[data-i],[data-overlay]');if(!p)return;const k=p.getAttribute('data-i');if(k!==null&&/^\d+$/.test(k))showPointInfo(+k);else if(p.hasAttribute('data-overlay'))showPointInfo(+p.getAttribute('data-overlay'),true)})}applyPan();status();renderChartControls();const z=api().chartZoom();$('zoomOut').disabled=z<=.7;$('zoomIn').disabled=z>=3;$('zoomReset').disabled=z===1}
-function changeZoom(value){safe(()=>{api().setChartZoom(value);refreshChart()})}
-$('zoomOut').onclick=()=>changeZoom(api().chartZoom()-.25);$('zoomIn').onclick=()=>changeZoom(api().chartZoom()+.25);$('zoomReset').onclick=()=>changeZoom(1);
+function refreshChart(){if(!apiReady)return;const svg=nativeDoc().querySelector('#wheel svg');if(!svg)return;const markup=svg.outerHTML;if(chartMarkup!==markup||!chart.querySelector('svg')){chartMarkup=markup;const copy=svg.cloneNode(true);chart.replaceChildren(copy);copy.addEventListener('click',e=>{if(Date.now()<ignoreChartClick)return;const p=e.target.closest('[data-i],[data-overlay]');if(!p)return;const k=p.getAttribute('data-i');if(k!==null&&/^\d+$/.test(k))showPointInfo(+k);else if(p.hasAttribute('data-overlay'))showPointInfo(+p.getAttribute('data-overlay'),true)})}applyPan();status();renderChartControls();const z=visualZoom;$('zoomOut').disabled=z<=.7;$('zoomIn').disabled=z>=5;$('zoomReset').disabled=z===1}
+let visualZoom=1;function changeZoom(value){safe(()=>{visualZoom=Math.max(.7,Math.min(5,value));if(visualZoom<=1){panX=0;panY=0}refreshChart()})}
+$('zoomOut').onclick=()=>changeZoom(visualZoom-.25);$('zoomIn').onclick=()=>changeZoom(visualZoom+.25);$('zoomReset').onclick=()=>changeZoom(1);
 let pinch=null,pinchFrame=0,pinchValue=1,drag=null,panX=0,panY=0;
-function applyPan(){const svg=chart.querySelector('svg');if(!svg)return;const z=api().chartZoom(),limitX=chart.clientWidth*Math.max(0,z-1)/2,limitY=chart.clientHeight*Math.max(0,z-1)/2;panX=Math.max(-limitX,Math.min(limitX,panX));panY=Math.max(-limitY,Math.min(limitY,panY));if(panX||panY)svg.style.translate=panX+'px '+panY+'px';else{svg.style.removeProperty('translate');if(!svg.getAttribute('style'))svg.removeAttribute('style')}}
+function applyPan(){const svg=chart.querySelector('svg');if(!svg)return;const z=visualZoom,limitX=chart.clientWidth*Math.max(0,z-1)/2,limitY=chart.clientHeight*Math.max(0,z-1)/2;panX=Math.max(-limitX,Math.min(limitX,panX));panY=Math.max(-limitY,Math.min(limitY,panY));chart.dataset.zoom=String(z);if(z===1&&!panX&&!panY){const original=nativeDoc().querySelector('#wheel svg');const style=original?.getAttribute('style');if(style==null)svg.removeAttribute('style');else if(svg.getAttribute('style')!==style)svg.setAttribute('style',style);return}if(z!==1)svg.style.scale=String(z);else svg.style.removeProperty('scale');if(panX||panY)svg.style.translate=panX+'px '+panY+'px';else{svg.style.removeProperty('translate');if(!svg.getAttribute('style'))svg.removeAttribute('style')}}
 const touchDistance=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-chart.addEventListener('touchstart',e=>{if(!apiReady)return;if(e.touches.length===2){e.preventDefault();drag=null;pinch={distance:touchDistance(e),zoom:api().chartZoom()};ignoreChartClick=Date.now()+500;}else if(e.touches.length===1&&api().chartZoom()>1){drag={x:e.touches[0].clientX,y:e.touches[0].clientY,px:panX,py:panY}}},{passive:false});
+chart.addEventListener('touchstart',e=>{if(!apiReady)return;if(e.touches.length===2){e.preventDefault();drag=null;pinch={distance:touchDistance(e),zoom:visualZoom};ignoreChartClick=Date.now()+500;}else if(e.touches.length===1&&visualZoom>1){drag={x:e.touches[0].clientX,y:e.touches[0].clientY,px:panX,py:panY}}},{passive:false});
 chart.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();pinchValue=pinch.zoom*touchDistance(e)/Math.max(1,pinch.distance);ignoreChartClick=Date.now()+500;if(!pinchFrame)pinchFrame=requestAnimationFrame(()=>{pinchFrame=0;changeZoom(pinchValue)})}else if(drag&&e.touches.length===1){const dx=e.touches[0].clientX-drag.x,dy=e.touches[0].clientY-drag.y;if(Math.hypot(dx,dy)<4)return;e.preventDefault();panX=drag.px+dx;panY=drag.py+dy;applyPan();ignoreChartClick=Date.now()+500}},{passive:false});
 for(const type of ['touchend','touchcancel'])chart.addEventListener(type,e=>{if(e.touches.length<2)pinch=null;drag=null});
+
+function dateTimeKind(input){
+ if(!(input instanceof HTMLInputElement)||!['text','tel','search',''].includes(input.type))return '';
+ const hint=[input.name,input.id,input.placeholder,input.getAttribute('aria-label')||''].join(' ').toLowerCase();
+ if(/offset|zone|utc|saat dilimi|orb|duration|step/.test(hint))return '';
+ if(/gg[./-]aa|dd[./-]mm|date|tarih/.test(hint))return 'date';
+ if(/ss:dd|hh:mm|(?:^|[\s_-])(?:time|tt|saat)(?:$|[\s_-])/.test(hint))return 'time';
+ return '';
+}
+function normalizeDateTime(value,kind){
+ const v=value.trim();let a;
+ if(kind==='date'){
+  a=/^(\d{2})(\d{2})(\d{4})$/.exec(v)||/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(v);
+  if(!a)return null;
+  const [,d,m,y]=a,day=+d,month=+m,year=+y,leap=year%4===0&&(year%100!==0||year%400===0);
+  if(month<1||month>12||day<1||day>[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1])return null;
+  return d.padStart(2,'0')+'.'+m.padStart(2,'0')+'.'+y;
+ }
+ a=/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(v)||/^(\d{1,2})(\d{2})(\d{2})?$/.exec(v);
+ if(!a||+a[1]>23||+a[2]>59||+(a[3]||0)>59)return null;
+ return a[1].padStart(2,'0')+':'+a[2]+':'+(a[3]||'00');
+}
+function formatDateTimeField(input,validate=true){
+ const kind=dateTimeKind(input);if(!kind)return true;
+ if(!input.value.trim()){input.setCustomValidity('');return true}
+ const normalized=normalizeDateTime(input.value,kind);
+ input.setCustomValidity(normalized!==null||!validate?'':kind==='date'?'Geçerli tarih girin (GG.AA.YYYY).':'Geçerli saat girin (SS:DD:SS).');
+ if(normalized!==null)input.value=normalized;
+ return normalized!==null;
+}
+document.addEventListener('focusin',e=>{if(dateTimeKind(e.target))e.target.inputMode='numeric'},true);
+document.addEventListener('input',e=>{if(dateTimeKind(e.target))e.target.setCustomValidity('')},true);
+document.addEventListener('change',e=>{formatDateTimeField(e.target)},true);
+document.addEventListener('focusout',e=>{const t=e.target;if(!dateTimeKind(t))return;const old=t.value;if(formatDateTimeField(t)&&old!==t.value)t.dispatchEvent(new Event('change',{bubbles:true}));},true);
+document.addEventListener('submit',e=>{for(const t of e.target.querySelectorAll('input'))if(!formatDateTimeField(t)){e.preventDefault();e.stopImmediatePropagation();t.reportValidity();return}},true);
+
+function currentTransit(){const now=new Date(),state=api().state(),zone=state.zone||Intl.DateTimeFormat().resolvedOptions().timeZone;const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));const date=parts.day+'.'+parts.month+'.'+parts.year,time=parts.hour+':'+parts.minute+':'+parts.second;const local=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second),mins=Math.round((local-now.getTime())/60000),abs=Math.abs(mins),offset=(mins<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');return {date,time,offset}}
 function transitForm(onApplied){
  const state=api().state(),form=el('form',null,'workForm'), inputs={};
  for(const [key,title,value] of [['date','Hedef / transit tarihi',state.p.transit],['time','Saat',state.p.tt],['offset','UTC farkı',state.p.tz]]){const l=el('label',title),input=el('input');input.name=key;input.value=value;input.required=true;input.autocomplete='off';if(key==='date')input.placeholder='GG.AA.YYYY';if(key==='time')input.placeholder='SS:DD:SS';if(key==='offset')input.placeholder='+03:00';l.append(input);inputs[key]=input;form.append(l)}
  const notice=el('p',state.zone?'Saat dilimi: '+state.zone:'UTC farkını elle girin.','workNotice');notice.setAttribute('role','status');form.append(notice);
- const apply=el('button','Hesapla','workApply');apply.type='submit';form.append(apply);
+ const apply=el('button','Hesapla','workApply');apply.type='submit';form.append(apply);const nowButton=button('Şimdi',()=>{const n=currentTransit();for(const k of ['date','time','offset'])inputs[k].value=n[k];form.requestSubmit()});nowButton.type='button';form.append(nowButton);
  const offsetChoices=()=>{if(!state.zone)return;try{const a=api().offsets(inputs.date.value,inputs.time.value,state.zone);if(a.length===1)inputs.offset.value=a[0];notice.textContent=a.length===1?state.zone+' · UTC'+a[0]:a.length?'Çakışan saat · '+a.join(' veya '):'Atlanan yerel saat. Başka saat seçin.';apply.disabled=!a.length}catch{notice.textContent='Geçerli tarih ve saat girin.';apply.disabled=true;return}};
  inputs.date.onchange=inputs.time.onchange=offsetChoices;
  form.onsubmit=e=>{e.preventDefault();safe(()=>{if(currentPage===-1){api().closeStation();stationPending=true;}if(currentPage===-3||currentPage===-4){api().closeDetailScreen();contactPending=true;}api().transit({date:inputs.date.value,time:inputs.time.value,offset:inputs.offset.value});activeSlot();onApplied?.();refreshChart();renderAnalysis();})};
@@ -40,7 +77,7 @@ function renderChartControls(){
  const holder=$('chartWorkControls'),state=api().state(),r=api().rings();
  const key=JSON.stringify([state.mode,state.p.transit,state.p.tt,state.p.tz,state.zone,r]);
  if(key===lastChartControls)return;lastChartControls=key;holder.replaceChildren();holder.hidden=state.mode===0;if(holder.hidden)return;
- const dates=el('details');dates.id='chartTransitDetails';dates.append(el('summary','Transit tarihi · '+state.p.transit+' '+state.p.tt+' UTC'+state.p.tz),transitForm(()=>{lastChartControls='';renderChartControls()}));holder.append(dates);
+ const dates=el('details');dates.id='chartTransitDetails';dates.open=state.mode===1;dates.append(el('summary','Transit tarihi · '+state.p.transit+' '+state.p.tt+' UTC'+state.p.tz),transitForm(()=>{lastChartControls='';renderChartControls()}));holder.append(dates);
  if(state.mode===1){const row=el('div',null,'person-actions');for(const [id,title] of [[19,'Transit gökyüzü'],[20,'Transit ve natal']])row.append(button(title,()=>safe(()=>openNativePage(id,title))));holder.append(row)}
  if(r){const controls=el('div',null,'ringControls');r.order.forEach((j,i)=>{const l=el('label',i===0?'İç halka':i===r.order.length-1?'Dış halka':'Orta halka'),s=el('select');s.dataset.ringSlot=i;for(const [k,n] of r.options.entries()){const o=el('option',n);o.value=k;s.append(o)}s.value=j;s.onchange=()=>safe(()=>{api().setRing(i,s.value);activeSlot();refreshChart();renderAnalysis()});l.append(s);if(i)l.append(button('⇄ Halka değiştir',()=>safe(()=>{api().swapRing(i);activeSlot();refreshChart();renderAnalysis()})));controls.append(l)});holder.append(controls)}
 }
@@ -49,17 +86,137 @@ function switchPerson(slot){safe(()=>{if(selected===slot)return;activeSlot();edi
 $('personA').onclick=()=>{editingSlot='A';switchPerson('A')};$('personB').onclick=()=>{editingSlot='B';switchPerson('B')};
 // The final DL-06C module catalog, exact group order and labels.
 const nav=$('navigation');[['▦','Modüller'],['◉','Ana Sayfa'],...groups.map(g=>[g[2][0][0],g[0]])].forEach(([icon,n])=>{const b=button(icon+' '+n,()=>selectScreen(n));b.dataset.screen=n;nav.append(b)});
-function renderModules(q='',exact=''){const term=norm(q);$('moduleGroups').replaceChildren();for(const [name,color,items] of groups){if(exact&&name!==exact)continue;const found=items.filter(x=>norm(name+' '+x.join(' ')).includes(term));if(!found.length)continue;const s=el('section',null,'module-group');s.id='module-group-'+groups.findIndex(g=>g[0]===name);s.style.setProperty('--group',color);s.append(el('h3',name));const grid=el('div',null,'module-grid');for(const [icon,title] of found){const b=button('',()=>safe(()=>openModule(title)),'module-tile');b.dataset.module=title;b.append(el('span',icon+'︎','module-symbol'),el('span',title),el('span','›','module-arrow'));grid.append(b)}s.append(grid);$('moduleGroups').append(s)}if(!$('moduleGroups').children.length)$('moduleGroups').append(el('p','Sonuç bulunamadı.'))}
-['Tümü',...groups.map(g=>g[0])].forEach((n,i)=>$('categoryJump').append(button(n,()=>{exactGroup=i?n:'';$('moduleSearch').value='';renderModules('',exactGroup);$('catalog').scrollTop=0})));
-let exactGroup='';
-function showCatalog(group=''){closeInline();$('workspace').hidden=true;$('catalog').hidden=false;document.body.classList.add('catalog-open');exactGroup=group;$('moduleSearch').value=group;renderModules(group,group);$('catalog').scrollTop=0}
-function home(){closeInline();$('catalog').hidden=true;document.body.classList.remove('catalog-open');$('workspace').hidden=false;if(apiReady){api().home();refreshChart();renderAnalysis()}}
+// Keep approved group and tile order; search all existing labels and translated keywords.
+const groupSearchAliases={'Kişiler':'people persons profiles','Haritalar':'charts maps','Öngörüler':'predictions forecast forecasting','Rektifikasyon':'rectification','İlişkiler':'relationships compatibility','Uranyen':'uranian hamburg','Geleneksel':'traditional classical','Vedik Astroloji':'vedic jyotish','Medikal':'medical','Element ve Mizaç':'elements temperament','Astrocoğrafya':'astrocartography geography','Araçlar':'tools','Kütüphane':'library','Ayarlar':'settings preferences'};
+const searchWords=value=>norm(value).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+let exactGroup='',catalogReturn=null;
+function renderModules(q='',exact=''){
+ const term=searchWords(q).split(/\s+/).filter(Boolean),dest=$('moduleGroups');dest.replaceChildren();let count=0;
+ for(const [name,color,items] of groups){
+  if(exact&&name!==exact)continue;
+  const found=items.filter(([,title,aliases])=>{const haystack=searchWords([name,groupSearchAliases[name],title,aliases].join(' '));return term.every(word=>haystack.includes(word))});
+  if(!found.length)continue;
+  const section=el('section',null,'module-group');section.id='module-group-'+groups.findIndex(g=>g[0]===name);section.style.setProperty('--group',color);section.append(el('h3',name));
+  const grid=el('div',null,'module-grid');
+  for(const [icon,title] of found){
+   const tile=button('',()=>safe(()=>{
+    catalogReturn={group:exactGroup,query:$('moduleSearch').value,top:$('catalog').scrollTop,categoryLeft:$('categoryJump').scrollLeft,title};
+    openModule(title);
+   }),'module-tile');tile.dataset.module=title;
+   const symbol=el('span',icon+'︎','module-symbol'),arrow=el('span','›','module-arrow');symbol.setAttribute('aria-hidden','true');arrow.setAttribute('aria-hidden','true');
+   tile.append(symbol,el('span',title),arrow);grid.append(tile);count++;
+  }
+  section.append(grid);dest.append(section);
+ }
+ if(!count)dest.append(el('p','Sonuç bulunamadı. Başka bir Türkçe veya İngilizce terim deneyin.','muted'));
+ $('moduleSearchCount').textContent=count+' modül';$('clearModuleSearch').hidden=!q;
+ for(const node of $('categoryJump').children){const active=node.dataset.group===exact;node.classList.toggle('active',active);node.setAttribute('aria-pressed',String(active))}
+}
+['Tümü',...groups.map(g=>g[0])].forEach((n,i)=>{
+ const btn=button(n,()=>{exactGroup=i?n:'';$('moduleSearch').value='';renderModules('',exactGroup);$('catalog').scrollTop=0});btn.dataset.group=i?n:'';$('categoryJump').append(btn);
+});
+function showCatalog(group=''){
+ catalogReturn=null;closeInline();$('workspace').hidden=true;$('catalog').hidden=false;document.body.classList.add('catalog-open');
+ exactGroup=group;$('moduleSearch').value='';renderModules('',group);$('catalog').scrollTop=0;
+}
+function returnToCatalog(saved){
+ showCatalog(saved?.group||'');if(!saved)return;
+ $('moduleSearch').value=saved.query;renderModules(saved.query,saved.group);
+ $('categoryJump').scrollLeft=saved.categoryLeft;$('catalog').scrollTop=saved.top;
+ const tile=[...$('moduleGroups').querySelectorAll('[data-module]')].find(n=>n.dataset.module===saved.title);
+ tile?.focus({preventScroll:true});
+}
+function home(){catalogReturn=null;visualZoom=1;panX=panY=0;closeInline();$('catalog').hidden=true;document.body.classList.remove('catalog-open');$('workspace').hidden=false;if(apiReady){api().home();refreshChart();renderAnalysis()}}
 function selectScreen(n){if(n==='Ana Sayfa')safe(()=>{if(apiReady)api().choose(0);home()});else if(n==='Kişiler')safe(openPeople);else showCatalog(n==='Modüller'?'':n)}
-document.querySelectorAll('.mobile-nav [data-screen]').forEach(b=>b.onclick=()=>selectScreen(b.dataset.screen));$('more').onclick=()=>showCatalog();$('backChart').onclick=home;$('moduleSearch').oninput=e=>{exactGroup='';renderModules(e.target.value);$('catalog').scrollTop=0};$('catalogTop').onclick=()=>$('catalog').scrollTo({top:0,behavior:'smooth'});$('catalogTop').hidden=true;$('catalog').onscroll=()=>$('catalogTop').hidden=$('catalog').scrollTop<180;
+document.querySelectorAll('.mobile-nav [data-screen]').forEach(b=>b.onclick=()=>selectScreen(b.dataset.screen));$('more').onclick=()=>showCatalog();$('backChart').onclick=home;
+$('moduleSearch').oninput=e=>{exactGroup='';renderModules(e.target.value);$('catalog').scrollTop=0};
+function clearModuleSearch(){const input=$('moduleSearch');input.value='';renderModules('',exactGroup);$('catalog').scrollTop=0;input.focus()}
+$('clearModuleSearch').onclick=clearModuleSearch;
+$('moduleSearch').onkeydown=e=>{
+ if(e.key==='Escape'&&e.currentTarget.value){e.preventDefault();clearModuleSearch()}
+ if(e.key==='Enter'){e.preventDefault();const tiles=$('moduleGroups').querySelectorAll('[data-module]');if(tiles.length===1)tiles[0].click();else if(tiles.length)tiles[0].focus()}
+};
+$('catalogTop').onclick=()=>$('catalog').scrollTo({top:0,behavior:'smooth'});$('catalogTop').hidden=true;$('catalog').onscroll=()=>$('catalogTop').hidden=$('catalog').scrollTop<180;
 renderModules();
 // Native elements are mirrored only inside the approved design's content area.
 // The engine remains the authority: all input/click/change events run on the native node.
 const mirrorMap=new WeakMap(),mirrorCache=new WeakMap();
+
+// Preserve native event mapping while repairing cloned SVG fragment references.
+function repairDial(svg){
+ for(const node of svg.querySelectorAll('[mask],[clip-path],[filter],[fill],[stroke]'))for(const attr of ['mask','clip-path','filter','fill','stroke']){
+  const v=node.getAttribute(attr),m=v?.match(/^url\(#([^)]*)\)$/);if(m&&svg.querySelector('[id="native-ui-'+m[1]+'"]'))node.setAttribute(attr,'url(#native-ui-'+m[1]+')');
+ }
+ for(const rect of svg.querySelectorAll('rect[mask][fill="#b54839"]')){
+  const x=+rect.getAttribute('x'),y=+rect.getAttribute('y'),w=+rect.getAttribute('width'),h=+rect.getAttribute('height');
+  if(!(w>0&&h>0))continue;
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d','M 0 10 C 0 3 -2 -7 -6 -7 C -11 -7 -11 0 -7 1 M 0 10 C 0 3 2 -7 6 -7 C 11 -7 11 0 7 1');p.setAttribute('transform','translate('+(x+w/2)+' '+(y+h/2)+') scale('+w/22+' '+h/20+')');p.setAttribute('fill','none');p.setAttribute('stroke',rect.getAttribute('fill'));p.setAttribute('stroke-width','2');p.setAttribute('stroke-linecap','round');p.setAttribute('data-aries-vector','');p.style.pointerEvents='none';rect.style.opacity='0';rect.after(p);
+ }
+}
+function setupDialViewport(svg){
+ if(svg.closest('.dialViewport'))return;
+ const host=el('div',null,'dialViewport');svg.before(host);host.append(svg);
+ let z=1,x=0,y=0,start=null,drag=null;
+ const apply=()=>{const lim=host.clientWidth*Math.max(0,z-1)/2;x=Math.max(-lim,Math.min(lim,x));y=Math.max(-lim,Math.min(lim,y));svg.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';host.dataset.zoom=String(z)};
+ const zoom=v=>{z=Math.max(.7,Math.min(5,v));if(z<=1)x=y=0;apply()};
+ const bar=el('div',null,'tabs');for(const [label,fn] of [['−',()=>zoom(z-.25)],['Sığdır',()=>zoom(1)],['+',()=>zoom(z+.25)]]){const b=button(label,fn);b.type='button';bar.append(b)}host.after(bar);
+ host.addEventListener('touchstart',e=>{if(e.touches.length===2){e.preventDefault();drag=null;start={d:touchDistance(e),z}}else if(e.touches.length===1&&z>1)drag={x:e.touches[0].clientX,y:e.touches[0].clientY,px:x,py:y}},{passive:false});
+ host.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();zoom(start.z*touchDistance(e)/Math.max(1,start.d))}else if(drag&&e.touches.length===1){e.preventDefault();x=drag.px+e.touches[0].clientX-drag.x;y=drag.py+e.touches[0].clientY-drag.y;apply()}},{passive:false});
+ for(const type of ['touchend','touchcancel'])host.addEventListener(type,()=>{start=drag=null});apply();
+}
+
+
+// Use real details/summary semantics throughout; no duplicate native controls.
+function styleModuleSections(root){
+ const counts=new Map();
+ for(const d of root.querySelectorAll('details')){
+  const summary=d.querySelector(':scope > summary');if(!summary)continue;
+  const key=d.id|| (d.classList.contains('anpDialSettings')?'dial-settings':summary.textContent.trim());
+  const i=counts.get(key)||0;counts.set(key,i+1);d.dataset.sectionKey=key+'|'+i;
+  if(d.classList.contains('anpSection'))continue;
+  d.classList.add('anpSection');summary.classList.add('anpSectionTitle');
+  const content=el('div',null,'anpSectionContent');
+  for(const child of [...d.childNodes])if(child!==summary)content.append(child);
+  d.append(content);
+ }
+}
+// Native controls can rebuild their result DOM after each calculation.
+// Remember only presentation state, never override a native section's open state.
+function captureProjectedSections(dest){
+ const sections=new Map();
+ for(const d of dest.querySelectorAll('details[data-section-key]')){
+  const content=d.querySelector(':scope > .anpSectionContent');
+  sections.set(d.dataset.sectionKey,{open:d.open,top:content?.scrollTop||0,left:content?.scrollLeft||0});
+ }
+ return {sections,top:dest.scrollTop,left:dest.scrollLeft};
+}
+function restoreProjectedSections(dest){
+ const cache=mirrorCache.get(dest),snapshot=cache?.sectionSnapshot;
+ if(!cache)return;
+ delete cache.sectionSnapshot;
+ if(!snapshot){if(dest.id==='studioYBody'){dest.scrollTop=0;dest.scrollLeft=0}return}
+ // Reopen shell-only groups before restoring nested scroll offsets.
+ for(const d of dest.querySelectorAll('details[data-section-key]')){
+  const saved=snapshot.sections.get(d.dataset.sectionKey);
+  if(saved&&d.classList.contains('anpDialSettings'))d.open=saved.open;
+ }
+ for(const d of dest.querySelectorAll('details[data-section-key]')){
+  const saved=snapshot.sections.get(d.dataset.sectionKey),content=d.querySelector(':scope > .anpSectionContent');
+  if(saved&&content&&d.open){content.scrollTop=saved.top;content.scrollLeft=saved.left}
+ }
+ dest.scrollTop=snapshot.top;dest.scrollLeft=snapshot.left;
+}
+function prioritizeDial(root){
+ const wheel=root.querySelector('.dialViewport')?.closest('.twocol');if(!wheel)return;
+ const parent=wheel.parentElement;if(parent.dataset.dialLayout)return;parent.dataset.dialLayout='1';
+ const settings=el('details',null,'anpDialSettings'),summary=el('summary','Kadran ayarları ve analizler');
+ settings.append(summary);settings.open=[...parent.querySelectorAll('details[open]')].some(d=>!wheel.contains(d));
+ const before=[...parent.childNodes].slice(0,[...parent.childNodes].indexOf(wheel));
+ for(const node of before){if(node.nodeType===1&&node.classList.contains('northInfo'))continue;settings.append(node)}
+ wheel.after(settings);
+ styleModuleSections(parent);
+}
+
 function mirror(root,dest,variant=''){
  const markup=root.outerHTML,cached=mirrorCache.get(dest);
  // Native form values change as properties, not necessarily as DOM attributes.
@@ -73,13 +230,16 @@ function mirror(root,dest,variant=''){
    }
    return false;
  }
+ const sectionSnapshot=cached&&cached.variant===variant&&cached.wrapper.parentNode===dest?captureProjectedSections(dest):null;
  const copy=root.cloneNode(true);for(const node of copy.querySelectorAll('svg text')){if(/^[♈-♓☉☽☿♀♂♃♄♅♆♇☊☋]$/u.test(node.textContent.trim())){node.textContent=node.textContent.trim()+'\uFE0E';node.style.fontFamily='Arial, DejaVu Sans, Noto Sans Symbols 2, sans-serif';node.style.fontVariantEmoji='text'}} const a=[root,...root.querySelectorAll('*')], b=[copy,...copy.querySelectorAll('*')]; const ids=new Map();
  for(let i=0;i<a.length;i++){const source=a[i],target=b[i];mirrorMap.set(target,source);if(target.id){ids.set(target.id,'native-ui-'+target.id);target.id=ids.get(target.id)}if(source instanceof frame.contentWindow.HTMLInputElement||source instanceof frame.contentWindow.HTMLSelectElement||source instanceof frame.contentWindow.HTMLTextAreaElement){if(source.type!=='file')target.value=source.value;if('checked'in source)target.checked=source.checked;target.removeAttribute('form')}if(source.tagName==='DETAILS')target.open=source.open;for(const v of [...target.attributes])if(v.name.startsWith('on'))target.removeAttribute(v.name);}
  for(const t of b){for(const attr of ['for','list','aria-controls','aria-labelledby'])if(ids.has(t.getAttribute(attr)))t.setAttribute(attr,ids.get(t.getAttribute(attr)));}
+ for(const svg of copy.querySelectorAll('svg[aria-label^="Uranyen"]')){repairDial(svg);setupDialViewport(svg)}
  const old=dest.querySelector(':focus'), oldId=old?.id, caret=old?.selectionStart, oldIndex=Array.from(dest.querySelectorAll('input,select,textarea,button')).indexOf(old); const wrap=el('div',null,'native-work');wrap.append(copy);dest.replaceChildren(wrap);
- for(const t of copy.querySelectorAll('table')){const sc=el('div',null,'native-table-scroll');sc.style.overflowX='auto';t.before(sc);sc.append(t)}
+ for(const t of copy.querySelectorAll('table')){const sc=el('div',null,'native-table-scroll');sc.style.overflowX='auto';if(currentPage===59){sc.classList.add('aspectMatrixScroll');sc.tabIndex=0;sc.setAttribute('aria-label','Açı matrisi — yatay ve dikey kaydırılabilir');}t.before(sc);sc.append(t)}
  const next=oldId?document.getElementById(oldId):oldIndex>=0?dest.querySelectorAll('input,select,textarea,button')[oldIndex]:null;if(next){next.focus({preventScroll:true});if(caret!=null)try{next.setSelectionRange(caret,caret)}catch{}}
- mirrorCache.set(dest,{root,markup,variant,wrapper:wrap,sources:a});
+ mirrorCache.set(dest,{root,markup,variant,wrapper:wrap,sources:a,sectionSnapshot});
+ if(dest.id!=='studioYBody'){styleModuleSections(dest);restoreProjectedSections(dest)}
  return true;
 }
 function mirrorForms(e){
@@ -103,8 +263,8 @@ for(const id of ['studioYBody','detailContent','analysisRows','settingsRows','pe
 function syncModal(){const doc=nativeDoc(),m=doc.getElementById('modal'),minor=doc.getElementById('minorCard');const active=minor.open?minor:m.open?m:null;if(active){$('detail').dataset.nativeModal='1';$('detailTitle').textContent=active.querySelector('h3,h2')?.textContent||'Bilgi';mirror(active,$('detailContent'));const mirrored=$('detailContent').querySelector('dialog');if(mirrored){mirrored.removeAttribute('id');mirrored.setAttribute('open','');mirrored.style.cssText='position:static;display:block;width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent;color:inherit;max-height:none';}if(!$('detail').open)$('detail').showModal();}else if($('detail').open&&$('detail').dataset.nativeModal){delete $('detail').dataset.nativeModal;$('detail').close()}}
 $('closeDetail').onclick=()=>{if(apiReady)api().closeModal();$('detail').close();if(apiReady&&$('personEditor').open)renderPeople()};
 $('detail').addEventListener('cancel',()=>apiReady&&api().closeModal());
-function closeStudio(){if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
-$('studioYBack').onclick=()=>{closeStudio();showCatalog(exactGroup)};$('studioYChart').onclick=()=>{closeStudio();api().choose(0);home()};$('moduleStudio').addEventListener('cancel',closeStudio);
+function closeStudio(){mirrorCache.delete($('studioYBody'));const tech=$('analysisRows').querySelector('.technicalMenu');if(tech)tech.dataset.revision='';if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
+$('studioYBack').onclick=()=>{const saved=catalogReturn;closeStudio();returnToCatalog(saved)};$('studioYChart').onclick=()=>{closeStudio();api().choose(0);home()};$('moduleStudio').addEventListener('cancel',closeStudio);
 const timedPages=new Set([17,18,19,20,21,22,23,24,25,26,30,38,39,42,43,44,47,48,49,50,51,52,54,55,56,57,58,61,62,63,64,65,66,67,69,71,72]);
 const uranianFocus={'Orta Noktalar':'uFocusTree','Gezegen Resimleri':'pictures','Asteroitler':'uAstPick','Hipotetik Gezegenler':'hypothetical','Katmanlar':'dialView','Uranyen Kesin Temaslar':'exact'};
 let firstStudioFocus='',lastStudyToolbar='',stationPending=true,contactPending=true,contactFormState=null,pairActive=false,relationshipPending=false,medicalPanelIndex=null;
@@ -126,6 +286,7 @@ function medProjection(){
    if(start>=0){for(const [i,n] of children.entries()){if(n===notice)continue;if(currentModule==='Mizaç Hesaplama'?i<start:i>=start)n.hidden=true;}}
  }
  for(const b of body.querySelectorAll('[data-jump="12"]'))b.onclick=e=>{e.stopPropagation();safe(()=>openModule('Mizaç Hesaplama'))};
+ styleModuleSections(body);restoreProjectedSections(body);
 }
 function projectElements(){
  const body=$('studioYBody'),root=body.querySelector('#native-ui-elementF'),result=root?.querySelector('[data-result]');if(!result)return;
@@ -215,7 +376,7 @@ function jumpUranian(target){
  if(target==='hypothetical'){node=body.querySelector('[data-u="uh"]')?.closest('label');}
  else if(target==='exact'){node=[...body.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent.includes('Kesin transit temasları · ayarlar'));}
  else node=body.querySelector('#native-ui-'+target);
- if(node){if(node.tagName==='DETAILS'){node.open=true;const original=mirrorMap.get(node);if(original)original.open=true;}node.scrollIntoView({block:'start'})}
+ if(node){for(let p=node.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS'){p.open=true;const original=mirrorMap.get(p);if(original)original.open=true;}if(node.tagName==='DETAILS'){node.open=true;const original=mirrorMap.get(node);if(original)original.open=true;}node.scrollIntoView({block:'start'})}
 }
 function renderStudyToolbar(force=false){
  const tools=$('studioYTools'),state=api().screen(),p=api().state().p;
@@ -269,7 +430,11 @@ function renderStudio(){
  // Preserve the actual fold state synchronously, including before the browser's toggle event.
  if(currentPage===11&&$('moduleStudio').open&&$('elementWeights'))elementWeightsOpen=$('elementWeights').open;
  const replaced=mirror(out,$('studioYBody'),currentModule+'|'+currentPage);
- if(replaced&&currentPage===11)projectElements();
+ if(replaced){
+  if(currentPage===17)prioritizeDial($('studioYBody'));
+  if(currentPage===11)projectElements();
+  styleModuleSections($('studioYBody'));restoreProjectedSections($('studioYBody'));
+ }
  if(currentPage===-3){const bar=$('studioYBody').querySelector('.bar');if(bar)bar.hidden=true}
  if(currentPage===68){for(const id of ['backup','restoreFile','readbackup']){const n=$('studioYBody').querySelector('#native-ui-'+id);if(n)n.hidden=true}}
  if(currentPage===45){const n=$('native-ui-archive');if(n)n.hidden=true}
@@ -290,7 +455,7 @@ function openModule(title){
  if(title==='Orb Ayarları')return openOrbSettings();
  if(title==='Çift Harita'||title==='Üçlü Harita'){api().choose(title==='Çift Harita'?2:4);home();return}
  if(title==='Natal Harita'){api().choose(0);home();return}
- if(title==='Transit'){api().choose(1);home();return}
+ if(title==='Transit'){api().transit(currentTransit());api().choose(1);activeSlot();home();return}
  const prefs={'Hesaplama Motoru':['engine'],'Zodyak ve Ayanamsa':['z'],'Ev Sistemleri':['h'],'Astrolojik Hesaplama Tercihleri':['node']};
  if(Object.hasOwn(prefs,title))return openPreferences(title,prefs[title]);
  if(title==='Kesin Temaslar'){currentModule=title;currentPage=-3;contactPending=true;contactFormState=null;api().home();$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();if(!$('moduleStudio').open)$('moduleStudio').showModal();return}
@@ -312,11 +477,54 @@ async function exportPng(){
 }
 function downloadJSON(data,filename){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function openTransfer(full=false){
- const d=detailForm(full?'Yedekleme ve Geri Yükleme':'Kişi İçe/Dışa Aktar'),exportBtn=button(full?'Çalışma alanını dışa aktar (JSON)':'Kişileri dışa aktar (JSON)',()=>safe(()=>{const data=full?api().exportWorkspace():api().exportPeople();if(full)data.theme=document.body.classList.contains('light')?'light':'dark';downloadJSON(data,full?'AstroNova-calisma-alani.json':'AstroNova-kisiler.json')}));exportBtn.id=full?'workspaceExport':'peopleExport';
+ const d=detailForm(full?'Yedekleme ve Geri Yükleme':'Kişi İçe/Dışa Aktar');
  const note=el('p',full?'Kişiler, grup ve notlar, kayıtlı analizler ve desteklenen ayarları yedekler. Geçici geçmiş ve harici JPL dosyası dahil değildir.':'Kişi arşivi, grup ve notları içerir. Eski AstroNova1 JSON arşivleri de içe aktarılabilir.','muted small');
- const l=el('label',full?'Çalışma alanı yedeğini seç':'Kişi arşivini seç'),input=el('input');input.type='file';input.accept='.json,application/json';input.id='archiveInput';l.append(input);const status=el('p','Dosya seçilmedi.','workNotice');status.id='archiveStatus';status.setAttribute('role','status');let data=null,sequence=0;const apply=button('İçe aktar',()=>safe(()=>{if(!data)return;if(full&&!confirm('Kayıtlar birleştirilecek; hesaplama ve görünüm ayarları yedekten uygulanacak. Devam edilsin mi?'))return;const x=api().importArchive(data,full);if(full&&['light','dark'].includes(data.theme))setTheme(data.theme);status.textContent=x.people+' kişi, '+x.analyses+' analiz eklendi; '+x.skipped+' mevcut kayıt atlandı.';data=null;apply.disabled=true;activeSlot();refreshChart();renderAnalysis();if($('personEditor').open)renderPeople()}));apply.id='archiveApply';apply.disabled=true;
- input.onchange=async()=>{const seq=++sequence;data=null;apply.disabled=true;const file=input.files[0];if(!file){status.textContent='Dosya seçilmedi.';return}try{if(file.size>8*1024*1024)throw Error('Dosya 8 MB sınırını aşıyor.');const parsed=JSON.parse(await file.text());if(seq!==sequence)return;const x=api().previewImport(parsed,full);data=parsed;status.textContent=x.people+' yeni kişi, '+x.analyses+' yeni analiz, '+x.skipped+' mevcut kayıt atlanacak. '+(full?'Ayarlar da uygulanacak.':'Mevcut kişilerin üzerine yazılmaz.');apply.disabled=false}catch(e){if(seq!==sequence)return;status.textContent='Dosya kabul edilmedi: '+e.message}};
- d.append(note,exportBtn,l,status,apply);if(!full){const sf=button('Solar Fire dosyasından içe aktar',()=>safe(()=>{api().openSF();syncModal()}));sf.id='solarFireImport';d.append(sf)}d.append(el('p','Kişisel verileri içeren yedek dosyalarını güvenli bir yerde saklayın.','muted small'))
+ const exportBtn=button(full?'Çalışma alanını dışa aktar (JSON)':'Kişileri dışa aktar (JSON)',()=>safe(()=>{const data=full?api().exportWorkspace():api().exportPeople();if(full)data.theme=document.body.classList.contains('light')?'light':'dark';downloadJSON(data,full?'AstroNova-calisma-alani.json':'AstroNova-kisiler.json')}));
+ exportBtn.id=full?'workspaceExport':'peopleExport';
+ const l=el('label',full?'Çalışma alanı yedeğini seç':'Kişi arşivini seç'),input=el('input');input.type='file';input.accept='.json,application/json';input.id='archiveInput';l.append(input);
+ const status=el('p','Dosya seçilmedi.','workNotice');status.id='archiveStatus';status.setAttribute('role','status');
+ const preview=el('div',null,'archivePreview');preview.id='archivePreview';preview.hidden=true;
+ let data=null,sequence=0;
+ function showPreview(plan){
+  preview.replaceChildren();const grid=el('dl',null,'archivePreviewGrid');
+  for(const [label,value] of [['Yeni kişi',plan.people],['Yeni analiz',plan.analyses],['Yeni grup',plan.groupsAdded],['Atlanacak mevcut kayıt',plan.skipped]]){grid.append(el('dt',label),el('dd',String(value)))}
+  preview.append(grid);
+  if(full){
+   preview.append(el('h3','Ayar değişiklikleri'));
+   if(plan.changes.length){const list=el('ul');for(const c of plan.changes){list.append(el('li',c.label+': '+c.before+' → '+c.after))}preview.append(list)}
+   else preview.append(el('p','Motor, zodyak, ev sistemi, düğüm, orb ve tema değerleri aynı.','muted small'));
+   preview.append(el('p','Gösterge katmanları, görünüm ve diğer desteklenen ayarlar da yedekten uygulanır.','muted small'));
+  }
+  preview.hidden=false;
+ }
+ const apply=button('İçe aktar',()=>{
+  if(!data)return;
+  if(full&&!confirm('Kayıtlar birleştirilecek; hesaplama ve görünüm ayarları yedekten uygulanacak. Devam edilsin mi?'))return;
+  apply.disabled=true;
+  try{
+   const x=api().importArchive(data,full);
+   if(full&&['light','dark'].includes(data.theme))setTheme(data.theme,false);
+   status.textContent=x.people+' kişi, '+x.analyses+' analiz, '+x.groupsAdded+' grup eklendi; '+x.skipped+' mevcut kayıt atlandı.';
+   data=null;input.value='';preview.hidden=true;
+   activeSlot();refreshChart();renderAnalysis();if($('personEditor').open)renderPeople();
+  }catch(e){
+   status.textContent='İçe aktarılamadı: '+e.message;
+   // Retain the selected file for retry only if no commit succeeded.
+   apply.disabled=!data||e.message.includes('geri alınması doğrulanamadı');
+  }
+ });apply.id='archiveApply';apply.disabled=true;
+ input.onchange=async()=>{
+  const seq=++sequence;data=null;apply.disabled=true;preview.hidden=true;status.textContent='Dosya denetleniyor…';
+  const file=input.files[0];if(!file){status.textContent='Dosya seçilmedi.';return}
+  try{
+   if(file.size>8*1024*1024)throw Error('Dosya 8 MB sınırını aşıyor.');
+   const parsed=JSON.parse(await file.text());if(seq!==sequence||!input.isConnected||!$('detail').open)return;
+   const plan=api().previewImport(parsed,full);data=parsed;showPreview(plan);status.textContent='Dosya kabul edildi. Mevcut kayıtların üzerine yazılmaz.';apply.disabled=false;
+  }catch(e){if(seq!==sequence||!input.isConnected)return;preview.hidden=true;status.textContent='Dosya kabul edilmedi: '+e.message}
+ };
+ d.append(note,exportBtn,l,status,preview,apply);
+ if(!full){const sf=button('Solar Fire dosyasından içe aktar',()=>safe(()=>{api().openSF();syncModal()}));sf.id='solarFireImport';d.append(sf)}
+ d.append(el('p','Kişisel verileri içeren yedek dosyalarını güvenli bir yerde saklayın.','muted small'))
 }
 // Native layer catalogue and view choices. Inline settings never scroll into results or catalog.
 function closeInline(){settings.hidden=true;currentSettings='';$('indicatorOptions').classList.remove('active');$('viewOptions').classList.remove('active');$('workspace').scrollTop=0}
@@ -328,8 +536,55 @@ $('settingsSearch').oninput=drawSettings;$('indicatorOptions').onclick=()=>openI
 async function fullscreen(){const w=$('workspace'),active=w.classList.contains('anp-fullscreen');if(active){if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});document.body.classList.remove('anp-fullscreen-fallback');w.classList.remove('anp-fullscreen');$('viewOptions').textContent='Harita Görünümü';home();return}closeInline();w.classList.add('anp-fullscreen');document.body.classList.add('anp-fullscreen-fallback');$('viewOptions').textContent='Ana Ekrana Dön';try{await w.requestFullscreen?.()}catch{}}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('workspace').classList.contains('anp-fullscreen')){document.body.classList.remove('anp-fullscreen-fallback');$('workspace').classList.remove('anp-fullscreen');$('viewOptions').textContent='Harita Görünümü'}});
 // Actual native results instead of prototype positions.
+const technicalMenus=[
+ ['Astronomik koordinatlar','coordinates'],['Gezegen hızları','speeds'],['Ev koordinatları','houses'],
+ ['Açı matrisi',59],['Açısal uzaklıklar','distances'],['Paralel ve kontraparalel',10],['Deklinasyon dışı',4],
+ ['Antisya ve kontra-antisya',3],['Temel asaletler','dignities'],['Element ve nitelik puanları',11],
+ ['Almuten Figuris puanları',13],['Nokta Almuten’i',14],['Karşılıklı ağırlama',15],['Kura noktaları dereceleri',6],['Orta noktalar','midpoints']
+];
+function technicalTable(panel,key,title){
+ const data=api().technicalData(key),scroll=el('div',null,'technicalTableScroll'),table=el('table',null,key==='coordinates'?'numericPositions':'technicalValues');
+ scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',title+' tablosu');table.dataset.kind=key;
+ const head=el('thead'),hr=el('tr');for(const v of data.headers){const th=el('th',v);th.scope='col';hr.append(th)}head.append(hr);
+ const body=el('tbody');for(const values of data.rows){const row=el('tr');values.forEach((v,i)=>{const c=el(i===0?'th':'td',v);if(i===0)c.scope='row';row.append(c)});body.append(row)}
+ table.append(head,body);scroll.append(table);panel.replaceChildren();if(data.note)panel.append(el('p',data.note,'technicalNote'));panel.append(scroll);
+}
+function closeTechnical(menu){
+ for(const b of menu.querySelectorAll('[aria-expanded=true]')){
+  b.setAttribute('aria-expanded','false');b.querySelector('.technicalChevron').textContent='›';
+  const panel=document.getElementById(b.getAttribute('aria-controls'));panel.hidden=true;panel.replaceChildren();
+ }
+}
+function renderTechnical(d){
+ const s=api().state(),revision=JSON.stringify([s.name,s.p]);
+ let menu=d.querySelector('.technicalMenu');
+ if(menu){
+  if(menu.dataset.revision===revision)return;
+  menu.dataset.revision=revision;d.querySelector('.technicalContext').textContent=['Natal',s.p.engine,s.p.z,s.p.date,s.p.time,'UTC'+s.p.zone].join(' · ');
+  const b=menu.querySelector('[aria-expanded=true]');if(b)technicalTable(document.getElementById(b.getAttribute('aria-controls')),b.dataset.technical,b.dataset.title);
+  return;
+ }
+ d.replaceChildren(el('p',['Natal',s.p.engine,s.p.z,s.p.date,s.p.time,'UTC'+s.p.zone].join(' · '),'technicalContext'));
+ menu=el('div',null,'technicalMenu');menu.dataset.revision=revision;menu.setAttribute('aria-label','Teknik tablolar');d.append(menu);
+ for(const [title,key] of technicalMenus){
+  const inline=typeof key==='string',card=el('div',null,'technicalCard');
+  const b=button(null,()=>safe(()=>{
+   const wasOpen=b.getAttribute('aria-expanded')==='true';closeTechnical(menu);
+   if(!inline){openNativePage(key,title);return}
+   if(wasOpen){b.scrollIntoView({block:'nearest',inline:'nearest'});return}
+   const panel=document.getElementById('technical-'+key);technicalTable(panel,key,title);panel.hidden=false;b.setAttribute('aria-expanded','true');chevron.textContent='⌄';b.scrollIntoView({block:'nearest',inline:'nearest'});
+  }),'technicalTitle');b.dataset.technical=String(key);b.dataset.title=title;
+  const mark=el('span','☷','technicalIcon'),chevron=el('span','›','technicalChevron');mark.setAttribute('aria-hidden','true');chevron.setAttribute('aria-hidden','true');
+  b.append(mark,el('span',title),chevron);card.append(b);
+  if(inline){b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','technical-'+key);const panel=el('div',null,'technicalPanel');panel.id='technical-'+key;panel.hidden=true;card.append(panel)}
+  menu.append(card);
+ }
+}
 const tabs=['Konumlar','Açılar','Evler','Açı Kalıpları','Harita Şekli','Tablolar'];for(const t of tabs){const b=button(t,()=>safe(()=>{analysis=t;renderAnalysis()}));$('analysisTabs').append(b)}
-function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');if(!['Açı Kalıpları','Harita Şekli'].includes(analysis)||!d.querySelector('.r40Body'))d.replaceChildren();[...$('analysisTabs').children].forEach(x=>x.classList.toggle('active',x.textContent===analysis));
+function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');[...$('analysisTabs').children].forEach(x=>x.classList.toggle('active',x.textContent===analysis));
+ // Keep technical rows and folds mounted during unchanged native observer refreshes.
+ if(analysis==='Tablolar'){renderTechnical(d);return}
+ if(!['Açı Kalıpları','Harita Şekli'].includes(analysis)||!d.querySelector('.r40Body'))d.replaceChildren();
  if(analysis==='Konumlar'&&api().rings()){mirror(nativeDoc().getElementById('positions'),d);return}
  if(analysis==='Konumlar'){const g=nativeDoc().getElementById('groups');if(g.children[0]&&!g.children[0].classList.contains('on'))g.children[0].click();for(const p of api().chartData()){const row=el('div',null,'resultRow'),pos=el('span');pos.append(document.createTextNode(p.glyph+' '+p.name+' · '));const val=el('span');val.innerHTML=p.position;pos.append(val);const info=button('ⓘ',()=>showPointInfo(p.index));info.setAttribute('aria-label',p.name+' bilgisi');const c=el('input');c.type='checkbox';c.checked=p.checked;c.onchange=()=>{api().layer('hide'+p.index,c.checked);refreshChart()};row.append(pos,info,c);d.append(row)}}
  else if(analysis==='Evler'){const b=nativeDoc().getElementById('groups');if(b.children[2]&&!b.children[2].classList.contains('on'))b.children[2].click();mirror(nativeDoc().getElementById('positions'),d)}
@@ -339,10 +594,6 @@ function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');if(!['A�
  refreshChart();
  }
  else if(analysis==='Açılar'){d.append(button('Açı matrisi',()=>safe(()=>openNativePage(59,'Açı matrisi'))),button('Paralel ve kontraparalel',()=>safe(()=>openNativePage(10,'Paralel açılar'))))}
- else {
- const table=el('table',null,'numericPositions'),head=el('thead'),hr=el('tr');for(const title of ['Gezegen','Konum'])hr.append(el('th',title));head.append(hr);table.append(head);const body=el('tbody');for(const p of api().chartData()){const row=el('tr'),value=el('td');value.innerHTML=p.position;row.append(el('td',p.glyph+' '+p.name),value);body.append(row)}table.append(body);d.append(table);
- for(const [n,id] of [['Açı matrisi',59],['Paralel ve kontraparalel',10],['Element ve nitelik puanları',11],['Almuten Figuris puanları',13],['Kura noktaları dereceleri',6]])d.append(button(n,()=>safe(()=>openNativePage(id,n))));
- }
 }
 function openNativePage(i,title){currentPage=i;currentModule=title;api().openPage(i);$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();$('moduleStudio').showModal()}
 // Person archive: native records plus stable IDs, groups and notes.

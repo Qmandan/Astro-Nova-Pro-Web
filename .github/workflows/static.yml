@@ -1,7 +1,12 @@
-name: Astro Nova Pro Deployment
+name: Astro Nova Pro - legacy rollback only
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_legacy_rollback:
+        description: 'Explicitly replace the new interface with the legacy www release'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +19,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_legacy_rollback == true
     runs-on: ubuntu-latest
 
     environment:
