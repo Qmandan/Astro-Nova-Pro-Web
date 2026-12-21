@@ -71,6 +71,22 @@
     loadSnapshot:s=>{requireReady();restore({...clone(s),studio:null,mode:0,group:0,tab:0},true);},
     list:()=>cases.map((c,i)=>({index:i,name:c.name,p:clone(c.p),at:c.at,studio:!!c.studio})).filter(c=>!c.studio),
     loadRecord:i=>{if(!cases[i]||cases[i].studio)throw Error("Kişi bulunamadı.");restore({...clone(cases[i]),mode:0,group:0,tab:0},true);},
+    // Route to the original medical view and keep the native selected panel state.
+    openMedical:i=>{
+      requireReady();i=Number(i);if(!Number.isInteger(i)||i<0||i>6)throw Error("Geçersiz medikal bölüm.");
+      try{sessionStorage.setItem("anMedTab",String(i));}catch(_){}
+      if($("studio").hidden||page!==75)openPage(75);
+      const b=$("out").querySelector('[data-med-tab="'+i+'"]');if(!b)throw Error("Medikal bölüm bulunamadı.");
+      b.click();
+    },
+    medicalPanel:()=>{const panel=$("out")?.querySelector("[data-med-panel]:not([hidden])");return panel?Number(panel.dataset.medPanel):-1;},
+    relocationState:()=>({name:cfg.rel??"Ankara",lat:cfg.rla??39.9334,lon:cfg.rlo??32.8597}),
+    relocate:input=>{
+      requireReady();if(page!==53||$("studio").hidden)throw Error("Yer değiştirme ekranını açın.");
+      const name=String(input.name??"").trim(),lat=r33InputCoord(input.lat),lon=r33InputCoord(input.lon);
+      if(!name||name.length>160||!r33Location(lat,lon))throw Error("Geçerli yer adı, enlem ve boylam girin.");
+      Object.assign(cfg,{rel:name,rla:lat,rlo:lon});study();
+    },
     recordSnapshot:i=>{requireReady();const r=cases[Number(i)];if(!r||r.studio)throw Error("Kişi bulunamadı.");return clone(r);},
     openRelationship:(i,a,b)=>{
       requireReady();if(![26,50,51].includes(i))throw Error("Geçersiz ilişki haritası.");
