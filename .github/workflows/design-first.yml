@@ -1,0 +1,35 @@
+name: DL-06C design-first staging
+on:
+  push:
+    branches: [design-first-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify and build original runtime with new primary UI
+        run: |
+          python design-first/scripts/build.py
+          node --check design-first/src/design.js
+          node --check design-first/src/engine-bridge.js
+      - name: Mobile Chrome native bridge acceptance
+        run: |
+          npm install --no-save playwright
+          node design-first/scripts/smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: AstroNovaPro-DL06C-design-first-stage1
+          path: |
+            design-preview/
+            design-preview-mobile.png
