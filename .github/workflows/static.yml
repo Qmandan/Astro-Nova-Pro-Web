@@ -24,7 +24,7 @@ jobs:
       - name: Checkout validated release
         uses: actions/checkout@v4
         with:
-          ref: v1.0.0-rc.1
+          ref: main
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
