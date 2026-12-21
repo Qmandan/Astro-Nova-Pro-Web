@@ -14,6 +14,35 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const original=await native.locator('#wheel svg').evaluate(x=>x.outerHTML);
   assert.equal(await page.locator('#workspace .chart svg').evaluate(x=>x.outerHTML),original,'exact native SVG');
   console.log('PASS exact native SVG, not mock drawing');
+  // Stage 7.3: independent original R48 document, identical input matrix.
+  const baselineContext=await browser.newContext({serviceWorkers:'block'});
+  try{
+   const baseline=await baselineContext.newPage();
+   await baseline.route('**/legacy-parity.html',route=>route.fulfill({contentType:'text/html; charset=utf-8',path:path.resolve('www/index.html')}));
+   await baseline.goto('http://127.0.0.1:'+server.address().port+'/legacy-parity.html',{waitUntil:'domcontentloaded'});
+   await baseline.locator('#wheel svg').waitFor({state:'attached',timeout:120000});
+   const parityContext=await browser.newContext({serviceWorkers:'block'});
+   try{
+    const candidate=await parityContext.newPage();
+    await candidate.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'domcontentloaded'});
+    await candidate.locator('html[data-engine=ready]').waitFor({timeout:120000});
+    const cases=[
+     {date:'01.01.2000',time:'12:00:00',lat:'51.48333333',lon:'0',zone:'+00:00'},
+     {date:'15.06.1985',time:'08:45:00',lat:'38.4237',lon:'27.1428',zone:'+03:00'},
+     {date:'20.03.2024',time:'03:06:00',lat:'-33.8688',lon:'151.2093',zone:'+11:00'}
+    ];
+    let count=0;
+    for(const profile of cases)for(const engine of ['Swiss Eph.','Moshier'])for(const [z,h,node] of [['Tropikal','Placidus','Gerçek'],['Lahiri','Tam burç','Ortalama'],['Tropikal','Regiomontanus','Ortalama']]){
+     const values={...profile,place:'Parity reference',birthTimeStatus:'Biliniyor',transit:'16.12.2026',tt:'12:00:00',tz:'+00:00',engine,z,h,node};
+     const old=await baseline.evaluate(({values})=>{const form=document.getElementById('f');for(const [k,v] of Object.entries(values))form.elements[k].value=v;form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));return Object.fromEntries(['signature','positions','meta','info'].map(id=>[id,document.getElementById(id).textContent.trim()]));},{values});
+     const next=await candidate.evaluate(values=>{const w=document.querySelector('#nativeRuntime').contentWindow,d=w.document,f=d.getElementById('f');for(const [k,v] of Object.entries(values))f.elements[k].value=v;if(!w.AstroNative.calculate())throw Error('Candidate calculation failed');const p=w.AstroNative.state().p;for(const [k,v] of Object.entries(values))if(String(p[k])!==v)throw Error('Input mismatch '+k);return Object.fromEntries(['signature','positions','meta','info'].map(id=>[id,d.getElementById(id).textContent.trim()]));},values);
+     assert.ok(old.positions.includes('Güneş'));assert.ok(!old.info.includes('Eksik'),'baseline axes missing');
+     assert.deepEqual(next,old,JSON.stringify(values));count++;
+    }
+    assert.equal(count,18);console.log('PASS 18 independent R48 vs integrated calculation display parity cases');
+   }finally{await parityContext.close()}
+  }finally{await baselineContext.close()}
+
   assert.ok((await page.locator('#analysisRows').innerText()).includes('Güneş'));
   await page.locator('#indicatorOptions').click();
   await page.locator('#settingsCats button').filter({hasText:'Kraliyet yıldızları'}).click();
