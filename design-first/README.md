@@ -10,3 +10,9 @@ Stage 2 binds real transit date/time and UTC to the original run() function, rea
 - Original birth-time sensitivity, manual rectification and event entry, with native analysis persistence and archive restore. Uncertain events remain outside scoring.
 - Native traditional time-lord methods, Almuten Figuris, and Vedik pages, including independent ayanamsa and five-level Dasha.
 - No changes to the original ephemeris, chart renderer, or production branch. The mobile acceptance suite exercises actual engine inputs and outputs. 
+
+## Stage 4
+- Each of the seven approved medical library cards projects only its corresponding native panel. Historical cautions and source-review labels remain visible; no new health or diet assessment.
+- Mizaç Hesaplama projects the native A/B/C calculator, distinct from the historical theory card. Element, modality and graph cards project the respective native results, sharing the original persisted weights.
+- Native astrocartography and paran SVGs/controls; direct native atlas search and coordinates for relocation without altering the natal record; original rise/set calendar.
+- The automated suite validates the prior stages and the native source data, medical independent orbs, original HTML report download, exact charts, weight persistence and relocation.
