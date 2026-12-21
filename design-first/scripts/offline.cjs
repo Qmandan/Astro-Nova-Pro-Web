@@ -5,8 +5,10 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const originalSW=fs.readFileSync(path.join(root,'sw.js'),'utf8'),release=/const RELEASE = '([^']+)'/.exec(originalSW)[1];
 let version=release,networkRequests=0,legacyRelease=false;
 const requestLog=[];
+let serverOffline=false;
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith(prefix)){res.writeHead(404).end();return}
+ if(serverOffline){req.socket.destroy();return}
  networkRequests++;requestLog.push({path:url.pathname,method:req.method,agent:req.headers['user-agent'],destination:req.headers['sec-fetch-dest']});const rel=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html',base=legacyRelease?path.resolve('www'):root,f=path.resolve(base,rel);
  if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}
  res.setHeader('Content-Type',mime[path.extname(f)]||'application/octet-stream');res.setHeader('Cache-Control','no-store');
@@ -117,7 +119,7 @@ const server=http.createServer((req,res)=>{
   const orig=(await state()).p;
   // A genuinely cold navigation under the GitHub Pages subdirectory, with
   // browser network disabled. The iframe runtime must be served, not index.html.
-  await page.close();const requestsBefore=networkRequests;await context.setOffline(true);
+  await page.close();const requestsBefore=networkRequests;serverOffline=true;await context.setOffline(true);
   page=await context.newPage();attach(page);await page.goto(url+'index.html',{waitUntil:'domcontentloaded'});await ready(page);
   assert.equal(networkRequests,requestsBefore);
   assert.equal(await page.locator('#nativeRuntime').count(),1);assert.equal(await native().locator('#wheel svg').count(),1);
@@ -183,12 +185,12 @@ const server=http.createServer((req,res)=>{
   // Stage 7 migration readiness: a new release waits while existing sessions
   // use the previous cache, then activates after every window is closed.
   if(!webKit){
-   await context.setOffline(false);version='22222222222222222222';
+   serverOffline=false;await context.setOffline(false);version='22222222222222222222';
    await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update()});
    await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,null,{timeout:90000});
    assert.equal(await page.locator('meta[name=test-update]').count(),0);
    const keys=await page.evaluate(()=>caches.keys());assert.ok(keys.some(k=>k.endsWith(release))&&keys.some(k=>k.endsWith('22222222222222222222')));
-   await page.close();await new Promise(r=>setTimeout(r,1500));await context.setOffline(true);
+   await page.close();await new Promise(r=>setTimeout(r,1500));serverOffline=true;await context.setOffline(true);
    page=await context.newPage();attach(page);await page.goto(url,{waitUntil:'domcontentloaded'});await ready(page);assert.equal(await page.locator('meta[name=test-update]').count(),1);
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.anCases).filter(r=>!r.studio).length),2);
    console.log('PASS atomic PWA update after closing sessions; records preserved and new release opens offline');
