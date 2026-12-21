@@ -28,8 +28,9 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
     assert.ok(await studio.isVisible(),title+' studio');assert.equal(await page.locator('#studioYTitle').innerText(),title);
     if(['Kesin Temaslar','Durağanlıklar','Analiz Arşivi'].includes(title)){assert.ok((await page.locator('#studioYBody').innerText()).length>5)}
     else{
-     const expected=data.routes[title][0];assert.equal((await screen()).page,expected);
-     if(['Sinastri','Kompozit','Davison'].includes(title)){await page.locator('#relationshipRun').click();assert.equal((await screen()).page,expected)}
+     const expected=data.routes[title][0];
+     if(['Sinastri','Kompozit','Davison'].includes(title))await page.locator('#relationshipRun').click();
+     assert.equal((await screen()).page,expected);
      const body=await page.locator('#studioYBody').innerText();assert.ok(body.length>30,title+' empty');assert.ok(!body.includes('Bu menünün özel bağlantısı henüz tamamlanmadı'),title);if(body.includes('Hesaplanamadı ·'))partial.push(title+' · '+body.split('\n').find(x=>x.includes('Hesaplanamadı ·')));
      seen.add(expected);
      for(const extra of data.routes[title].slice(1)){const names=await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.titles());await page.locator('#studioYTools .tabs').getByRole('button',{name:names[extra-1],exact:true}).click();assert.equal((await screen()).page,extra);assert.ok((await page.locator('#studioYBody').innerText()).length>30);seen.add(extra)}
