@@ -11,7 +11,7 @@ permissions:
 jobs:
   validate:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,10 +32,41 @@ jobs:
           npm install --no-save playwright
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node design-first/scripts/smoke.cjs
+      - name: All 99 approved menu entries
+        run: node design-first/scripts/audit.cjs
+      - name: Offline PWA and atomic release update
+        run: node design-first/scripts/offline.cjs
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: AstroNovaPro-DL06C-design-first-stage5
+          name: AstroNovaPro-DL06C-design-first-stage6
           path: |
             design-preview/
             design-preview-mobile.png
+            design-preview-offline.png
+            design-preview-menu-audit.json
+  webkit:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and install WebKit
+        run: |
+          python design-first/scripts/build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm install --no-save playwright
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx playwright install webkit
+      - name: Mobile WebKit offline acceptance
+        run: node design-first/scripts/offline.cjs --webkit
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: AstroNovaPro-DL06C-stage6-webkit
+          path: design-preview-webkit.png
