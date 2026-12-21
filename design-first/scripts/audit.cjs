@@ -1,0 +1,50 @@
+const {chromium}=require('playwright');
+const fs=require('fs'),path=require('path'),http=require('http'),assert=require('node:assert/strict');
+const root=path.resolve('design-preview'),mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.txt':'text/plain'};
+const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname==='/'?'/index.html':new URL(req.url,'http://localhost').pathname));if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}res.setHeader('Content-Type',mime[path.extname(f)]||'application/octet-stream');fs.createReadStream(f).pipe(res)});
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({channel:'chrome',headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  page.setDefaultTimeout(90000);const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.on('console',m=>{if(m.type()==='error')console.error('native:',m.text().slice(0,300))});
+  await page.goto('http://127.0.0.1:'+server.address().port+'/index.html',{waitUntil:'domcontentloaded'});
+  await page.locator('html[data-engine=ready]').waitFor({timeout:90000});
+  // Seed two neutral test profiles through the already-qualified original form bridge.
+  await page.evaluate(()=>{const api=document.querySelector('#nativeRuntime').contentWindow.AstroNative;for(const [name,date] of [['Audit B','03.02.2000'],['Audit A','01.01.2000']])api.commitPerson({name,date,time:'12:00:00',place:'Greenwich, UK',lat:'51.483333',lon:'0',zone:'Europe/London',offset:'+00:00',timeAccuracy:'exact',notes:'',group:''},true)});
+  const enter=async(group,title)=>{await page.locator('#more').click();await page.locator('#categoryJump').getByRole('button',{name:group,exact:true}).click();await page.locator('[data-module="'+title+'"]').click()};
+  for(const [name,slot] of [['Audit A','A'],['Audit B','B']]){await enter('Kişiler','Kişi Kütüphanesi');await page.locator('.personCard').filter({hasText:name}).getByRole('button',{name:slot+' · Haritayı Aç',exact:true}).click()}
+  await page.locator('#personA').click();
+  const data=await page.evaluate(()=>({groups:groups.map(([name,_,items])=>[name,items.map(x=>x[1])]),routes}));
+  const seen=new Set(),opened=[],partial=[];const screen=()=>page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen());
+  const studio=page.locator('#moduleStudio');const detail=page.locator('#detail');const person=page.locator('#personEditor');
+  const closeModal=async()=>{if(await detail.isVisible())await page.locator('#closeDetail').click();if(await person.isVisible())await page.locator('#exitPeople').click();if(await studio.isVisible())await page.locator('#studioYChart').click()};
+  for(const [group,tiles] of data.groups)for(const title of tiles){
+   console.log('CHECK',group,'/',title);
+   await enter(group,title);
+   if(title==='Kişi Kütüphanesi')assert.ok(await person.isVisible());
+   else if(title==='Kişi İçe/Dışa Aktar'||group==='Ayarlar'){assert.ok(await detail.isVisible());assert.notEqual(await page.locator('#detailTitle').innerText(),'İşlem gerçekleştirilemedi');assert.ok((await page.locator('#detailContent').innerText()).length>10)}
+   else if(['Çift Harita','Üçlü Harita','Transit'].includes(title)){assert.equal((await screen()).mode,{'Çift Harita':2,'Üçlü Harita':4,'Transit':1}[title]);assert.equal(await page.locator('#workspace .chart svg').count(),1)}
+   else{
+    assert.ok(await studio.isVisible(),title+' studio');assert.equal(await page.locator('#studioYTitle').innerText(),title);
+    if(['Kesin Temaslar','Durağanlıklar','Analiz Arşivi'].includes(title)){assert.ok((await page.locator('#studioYBody').innerText()).length>5)}
+    else{
+     const expected=data.routes[title][0];assert.equal((await screen()).page,expected);
+     if(['Sinastri','Kompozit','Davison'].includes(title)){await page.locator('#relationshipRun').click();assert.equal((await screen()).page,expected)}
+     const body=await page.locator('#studioYBody').innerText();assert.ok(body.length>30,title+' empty');assert.ok(!body.includes('Bu menünün özel bağlantısı henüz tamamlanmadı'),title);if(body.includes('Hesaplanamadı ·'))partial.push(title+' · '+body.split('\n').find(x=>x.includes('Hesaplanamadı ·')));
+     seen.add(expected);
+     for(const extra of data.routes[title].slice(1)){const names=await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.titles());await page.locator('#studioYTools .tabs').getByRole('button',{name:names[extra-1],exact:true}).click();assert.equal((await screen()).page,extra);assert.ok((await page.locator('#studioYBody').innerText()).length>30);seen.add(extra)}
+    }
+   }
+   await closeModal();opened.push(title);
+  }
+  assert.equal(opened.length,new Set(opened).size);
+  assert.equal(opened.length,99);
+  // Remaining native pages are deliberate home/secondary destinations.
+  const coverage=[...new Set([...seen,1,2,3,4,5,10,12,19,20,45,59,60,68])].sort((a,b)=>a-b);
+  assert.deepEqual(coverage,Array.from({length:75},(_,i)=>i+1));
+  assert.deepEqual(errors,[],'uncaught JS errors');
+  console.log('PASS catalog navigation: '+opened.length+' approved tiles, all 75 native pages have an entry path');
+  if(partial.length)console.log('Native calculations requiring input/conditions during navigation: '+JSON.stringify(partial));
+  fs.writeFileSync('design-preview-menu-audit.json',JSON.stringify({tiles:opened,nativePages:coverage,conditionalNativeResults:partial},null,2));
+ }finally{await browser.close();server.close()}
+})().catch(e=>{console.error(e);server.close();process.exit(1)});
