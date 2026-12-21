@@ -1,0 +1,31 @@
+# DL-06C design-first integration — Stage 2
+The approved DL-06C markup, CSS and menu hierarchy define the only visible application shell. The R48 application is isolated as a same-origin native runtime; the original complete computational/rendering module is retained verbatim and a bridge is appended. The build checks module identity. The chart SVG is transferred without redrawing it. No dummy coordinates or simulated results are supplied. Native inputs/results shown in an approved module dialog are a transitional adapter, not a completed restyling of each detailed screen. Native localStorage record, layer and view stores are reused.
+ 
+Stage 1 targets the home wheel, real planet positions, native layer/view preferences, fullscreen, native person archive/form and native analysis routing. Four-ring charts, group/note metadata migration, per-technique dedicated form styling, full settings/transfer coverage, touch gesture parity and offline PWA installation are not accepted yet. Native page mappings shared by several tiles require dedicated subpage validation; mapping alone does not establish that all menu workflows are complete. No live Pages deployment. Build generates a separate `design-preview/` directory, preserving production `www/`. The Windows mobile viewport smoke test gates a downloadable Actions artifact.
+
+Stage 2 binds real transit date/time and UTC to the original run() function, real ring selectors to replaceRing(), the native four-chart comparison (four distinct wheels, not a four-ring wheel), and station results to the native Retro dönüşleri tab. Uranian scale selection resolves by numeric degree; asteroid and view controls start in their corresponding native sections. The studio shell now provides an explicit native analysis orb and date controls and follows native event-to-chart navigation. Native detailed results/forms are still projected as transitional content. Tests cover these interactions and stage 1 regressions; the native mathematical implementation remains unchanged.
+
+## Stage 3
+- Sinastri, Kompozit and Davison: explicit A/B records from the approved person library and slots; no implicit transit-as-B.
+- Original birth-time sensitivity, manual rectification and event entry, with native analysis persistence and archive restore. Uncertain events remain outside scoring.
+- Native traditional time-lord methods, Almuten Figuris, and Vedik pages, including independent ayanamsa and five-level Dasha.
+- No changes to the original ephemeris, chart renderer, or production branch. The mobile acceptance suite exercises actual engine inputs and outputs. 
+
+## Stage 4
+- Each of the seven approved medical library cards projects only its corresponding native panel. Historical cautions and source-review labels remain visible; no new health or diet assessment.
+- Mizaç Hesaplama projects the native A/B/C calculator, distinct from the historical theory card. Element, modality and graph cards project the respective native results, sharing the original persisted weights.
+- Native astrocartography and paran SVGs/controls; direct native atlas search and coordinates for relocation without altering the natal record; original rise/set calendar.
+- The automated suite validates the prior stages and the native source data, medical independent orbs, original HTML report download, exact charts, weight persistence and relocation.
+
+## Stage 5
+- Person library groups, notes, search, sorting and stable record IDs extend the original native case data. Edit/delete are explicit; group removal never deletes people.
+- Native-compatible AstroNova1 person archives merge validated records without replacing duplicates. Separate AstroNovaDL06C1 workspace backup contains saved people, analyses and supported preferences. It excludes transient run history, kernel files and unsaved work. Solar Fire selection routes to the original importer.
+- Native engine, zodiac, houses and lunar node preferences, chart/study orbs and persistent theme. Existing records retain their original calculation preferences.
+- Native comparison/CL/report controls in the approved shell. Actual Solar Fire and JPL external files and PDF print output require user fixtures/verification; no live Pages deployment.
+
+## Stage 6
+- The approved 99 catalog entry labels remain unchanged. Native page coverage now includes the natal Antiscia and out-of-bounds tables, real aspect matrix, aspect/shape full analysis, native detailed exact-contact and motor-difference screens, historical archive search, reporting and legacy temperament method. These are subordinate views, not redundant catalog categories.
+- Native inspector, zoom, exact SVG and PNG raster export; transit animation drag drives the original scrub input rather than recalculating in the shell. Native status/warnings remain authoritative.
+- Content-addressed service worker caches the entire generated release, including the exact native runtime HTML and approved shell. Correct path lookup serves the iframe on offline cold visits, and updates wait for active clients to close. Existing manifest identity/scope and native localStorage remain unchanged.
+- Automated Chrome coverage includes the prior acceptance suite, every catalog tile, nested GitHub Pages scope and offline engine/atlas/storage, portrait/landscape and offline update. Separate WebKit mobile-viewport acceptance is a browser-engine simulation, not physical iPhone installation testing.
+- Production remains unchanged; the independent source validation and any method labeled partial by the original application are not altered by this interface integration.

@@ -1,0 +1,387 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const chart=$('workspace').querySelector('.chart'), frame=$('nativeRuntime'), settings=$('inlineSettings');
+const norm=s=>String(s).toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
+const button=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
+const api=()=>frame.contentWindow.AstroNative, nativeDoc=()=>frame.contentDocument;
+let selected='A', editingSlot='A', slots={A:null,B:null}, apiReady=false, currentSettings='', currentCategory='', analysis='Konumlar', currentModule='', currentPage=0, frameObserver, mirrorState=null, updating=false;
+function fail(e){delete $('detail').dataset.nativeModal;const p=el('p',e?.message||String(e),'muted');$('detailTitle').textContent='İşlem gerçekleştirilemedi';$('detailContent').replaceChildren(p);if(!$('detail').open)$('detail').showModal()}
+function safe(fn){try{if(!apiReady)throw Error('Hesaplama motoru henüz hazır değil.');return fn()}catch(e){fail(e)}}
+function compactHeader(){const h=document.querySelector('header'),bar=document.querySelector('.personbar'),right=el('div'),buttons=el('div');right.id='compactRight';buttons.id='compactButtons';buttons.append($('personA'),$('personB'),$('theme'));right.append(buttons,bar);h.append(right);$('personInfoDetails').hidden=true;h.querySelector('.brand small').textContent='';$('personInfoOpen').onclick=()=>openPeople();$('personName').onclick=()=>openPeople();$('personInfoToggle').onclick=()=>{$('personInfoDetails').hidden=!$('personInfoDetails').hidden}}
+compactHeader();
+function setTheme(mode){document.body.classList.toggle('light',mode==='light');$('theme').textContent=mode==='light'?'☾':'☀';try{localStorage.setItem('anDesignTheme',mode)}catch{}}
+try{setTheme(localStorage.getItem('anDesignTheme')==='light'?'light':'dark')}catch{}
+$('theme').onclick=()=>setTheme(document.body.classList.contains('light')?'dark':'light');
+function status(){const s=api().state();$('screenTitle').textContent=({0:'Doğum Haritası',1:'Transit',2:'Çift Harita',4:'Üçlü Harita'})[s.mode]||'Harita';$('personInfoOpen').textContent=(s.name&&s.name!=='Adsız kişi'?s.name:'Kişi '+selected)+' · Bilgiler';$('personInfoDetails').textContent=[s.p.date,s.p.time,s.p.place,'UTC'+s.p.zone].join(' · ');$('personA').classList.toggle('active',selected==='A');$('personB').classList.toggle('active',selected==='B')}
+let lastChartControls="";
+let chartMarkup='',ignoreChartClick=0;
+function showPointInfo(index,overlay=false){safe(()=>{if(overlay)api().inspectOverlay(index);else api().inspect(index);refreshChart();const doc=nativeDoc();if(doc.getElementById('modal').open||doc.getElementById('minorCard').open){syncModal();return}const info=api().inspector();const d=detailForm('Gösterge bilgisi');mirror(info,d,'point-info');const root=d.querySelector('#native-ui-inspector');if(root)root.hidden=false})}
+function refreshChart(){if(!apiReady)return;const svg=nativeDoc().querySelector('#wheel svg');if(!svg)return;const markup=svg.outerHTML;if(chartMarkup!==markup||!chart.querySelector('svg')){chartMarkup=markup;const copy=svg.cloneNode(true);chart.replaceChildren(copy);copy.addEventListener('click',e=>{if(Date.now()<ignoreChartClick)return;const p=e.target.closest('[data-i],[data-overlay]');if(!p)return;const k=p.getAttribute('data-i');if(k!==null&&/^\d+$/.test(k))showPointInfo(+k);else if(p.hasAttribute('data-overlay'))showPointInfo(+p.getAttribute('data-overlay'),true)})}status();renderChartControls();const z=api().chartZoom();$('zoomOut').disabled=z<=.7;$('zoomIn').disabled=z>=3;$('zoomReset').disabled=z===1}
+function changeZoom(value){safe(()=>{api().setChartZoom(value);refreshChart()})}
+$('zoomOut').onclick=()=>changeZoom(api().chartZoom()-.25);$('zoomIn').onclick=()=>changeZoom(api().chartZoom()+.25);$('zoomReset').onclick=()=>changeZoom(1);
+let pinch=null,pinchFrame=0,pinchValue=1;
+const touchDistance=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+chart.addEventListener('touchstart',e=>{if(apiReady&&e.touches.length===2){e.preventDefault();pinch={distance:touchDistance(e),zoom:api().chartZoom()};ignoreChartClick=Date.now()+500;}},{passive:false});
+chart.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();pinchValue=pinch.zoom*touchDistance(e)/Math.max(1,pinch.distance);ignoreChartClick=Date.now()+500;if(!pinchFrame)pinchFrame=requestAnimationFrame(()=>{pinchFrame=0;changeZoom(pinchValue)})}},{passive:false});
+for(const type of ['touchend','touchcancel'])chart.addEventListener(type,e=>{if(e.touches.length<2)pinch=null});
+function transitForm(onApplied){
+ const state=api().state(),form=el('form',null,'workForm'), inputs={};
+ for(const [key,title,value] of [['date','Hedef / transit tarihi',state.p.transit],['time','Saat',state.p.tt],['offset','UTC farkı',state.p.tz]]){const l=el('label',title),input=el('input');input.name=key;input.value=value;input.required=true;input.autocomplete='off';if(key==='date')input.placeholder='GG.AA.YYYY';if(key==='time')input.placeholder='SS:DD:SS';if(key==='offset')input.placeholder='+03:00';l.append(input);inputs[key]=input;form.append(l)}
+ const notice=el('p',state.zone?'Saat dilimi: '+state.zone:'UTC farkını elle girin.','workNotice');notice.setAttribute('role','status');form.append(notice);
+ const apply=el('button','Hesapla','workApply');apply.type='submit';form.append(apply);
+ const offsetChoices=()=>{if(!state.zone)return;try{const a=api().offsets(inputs.date.value,inputs.time.value,state.zone);if(a.length===1)inputs.offset.value=a[0];notice.textContent=a.length===1?state.zone+' · UTC'+a[0]:a.length?'Çakışan saat · '+a.join(' veya '):'Atlanan yerel saat. Başka saat seçin.';apply.disabled=!a.length}catch{notice.textContent='Geçerli tarih ve saat girin.';apply.disabled=true;return}};
+ inputs.date.onchange=inputs.time.onchange=offsetChoices;
+ form.onsubmit=e=>{e.preventDefault();safe(()=>{if(currentPage===-1){api().closeStation();stationPending=true;}if(currentPage===-3||currentPage===-4){api().closeDetailScreen();contactPending=true;}api().transit({date:inputs.date.value,time:inputs.time.value,offset:inputs.offset.value});activeSlot();onApplied?.();refreshChart();renderAnalysis();})};
+ return form;
+}
+function renderChartControls(){
+ const holder=$('chartWorkControls'),state=api().state(),r=api().rings();
+ const key=JSON.stringify([state.mode,state.p.transit,state.p.tt,state.p.tz,state.zone,r]);
+ if(key===lastChartControls)return;lastChartControls=key;holder.replaceChildren();holder.hidden=state.mode===0;if(holder.hidden)return;
+ const dates=el('details');dates.id='chartTransitDetails';dates.append(el('summary','Transit tarihi · '+state.p.transit+' '+state.p.tt+' UTC'+state.p.tz),transitForm(()=>{lastChartControls='';renderChartControls()}));holder.append(dates);
+ if(state.mode===1){const row=el('div',null,'person-actions');for(const [id,title] of [[19,'Transit gökyüzü'],[20,'Transit ve natal']])row.append(button(title,()=>safe(()=>openNativePage(id,title))));holder.append(row)}
+ if(r){const controls=el('div',null,'ringControls');r.order.forEach((j,i)=>{const l=el('label',i===0?'İç halka':i===r.order.length-1?'Dış halka':'Orta halka'),s=el('select');s.dataset.ringSlot=i;for(const [k,n] of r.options.entries()){const o=el('option',n);o.value=k;s.append(o)}s.value=j;s.onchange=()=>safe(()=>{api().setRing(i,s.value);activeSlot();refreshChart();renderAnalysis()});l.append(s);if(i)l.append(button('⇄ Halka değiştir',()=>safe(()=>{api().swapRing(i);activeSlot();refreshChart();renderAnalysis()})));controls.append(l)});holder.append(controls)}
+}
+function activeSlot(){slots[selected]=api().snapshot()}
+function switchPerson(slot){safe(()=>{if(selected===slot)return;activeSlot();editingSlot=slot;if(slots[slot]){selected=slot;api().loadSnapshot(slots[slot]);home();}else{openPeople();}refreshChart();renderAnalysis()})}
+$('personA').onclick=()=>{editingSlot='A';switchPerson('A')};$('personB').onclick=()=>{editingSlot='B';switchPerson('B')};
+// The final DL-06C module catalog, exact group order and labels.
+const nav=$('navigation');[['▦','Modüller'],['◉','Ana Sayfa'],...groups.map(g=>[g[2][0][0],g[0]])].forEach(([icon,n])=>{const b=button(icon+' '+n,()=>selectScreen(n));b.dataset.screen=n;nav.append(b)});
+function renderModules(q='',exact=''){const term=norm(q);$('moduleGroups').replaceChildren();for(const [name,color,items] of groups){if(exact&&name!==exact)continue;const found=items.filter(x=>norm(name+' '+x.join(' ')).includes(term));if(!found.length)continue;const s=el('section',null,'module-group');s.id='module-group-'+groups.findIndex(g=>g[0]===name);s.style.setProperty('--group',color);s.append(el('h3',name));const grid=el('div',null,'module-grid');for(const [icon,title] of found){const b=button('',()=>safe(()=>openModule(title)),'module-tile');b.dataset.module=title;b.append(el('span',icon+'︎','module-symbol'),el('span',title),el('span','›','module-arrow'));grid.append(b)}s.append(grid);$('moduleGroups').append(s)}if(!$('moduleGroups').children.length)$('moduleGroups').append(el('p','Sonuç bulunamadı.'))}
+['Tümü',...groups.map(g=>g[0])].forEach((n,i)=>$('categoryJump').append(button(n,()=>{exactGroup=i?n:'';$('moduleSearch').value='';renderModules('',exactGroup);$('catalog').scrollTop=0})));
+let exactGroup='';
+function showCatalog(group=''){closeInline();$('workspace').hidden=true;$('catalog').hidden=false;document.body.classList.add('catalog-open');exactGroup=group;$('moduleSearch').value=group;renderModules(group,group);$('catalog').scrollTop=0}
+function home(){closeInline();$('catalog').hidden=true;document.body.classList.remove('catalog-open');$('workspace').hidden=false;if(apiReady){api().home();refreshChart();renderAnalysis()}}
+function selectScreen(n){if(n==='Ana Sayfa')home();else if(n==='Kişiler')safe(openPeople);else showCatalog(n==='Modüller'?'':n)}
+document.querySelectorAll('.mobile-nav [data-screen]').forEach(b=>b.onclick=()=>selectScreen(b.dataset.screen));$('more').onclick=()=>showCatalog();$('backChart').onclick=home;$('moduleSearch').oninput=e=>{exactGroup='';renderModules(e.target.value);$('catalog').scrollTop=0};$('catalogTop').onclick=()=>$('catalog').scrollTo({top:0,behavior:'smooth'});$('catalogTop').hidden=true;$('catalog').onscroll=()=>$('catalogTop').hidden=$('catalog').scrollTop<180;
+renderModules();
+// Native elements are mirrored only inside the approved design's content area.
+// The engine remains the authority: all input/click/change events run on the native node.
+const mirrorMap=new WeakMap(),mirrorCache=new WeakMap();
+function mirror(root,dest,variant=''){
+ const markup=root.outerHTML,cached=mirrorCache.get(dest);
+ // Native form values change as properties, not necessarily as DOM attributes.
+ // Keep existing input nodes/focus when the native tree is still identical.
+ // Never reuse bindings if the engine has replaced any source nodes.
+ if(cached&&cached.root===root&&cached.markup===markup&&cached.variant===variant&&cached.wrapper.parentNode===dest&&cached.sources.every(n=>root.contains(n))){
+   for(const target of dest.querySelectorAll('input,select,textarea')){
+     const source=mirrorMap.get(target);if(!source||!root.contains(source)||source.type==='file')continue;
+     if(target.value!==source.value)target.value=source.value;
+     if('checked'in source&&target.checked!==source.checked)target.checked=source.checked;
+   }
+   return false;
+ }
+ const copy=root.cloneNode(true), a=[root,...root.querySelectorAll('*')], b=[copy,...copy.querySelectorAll('*')]; const ids=new Map();
+ for(let i=0;i<a.length;i++){const source=a[i],target=b[i];mirrorMap.set(target,source);if(target.id){ids.set(target.id,'native-ui-'+target.id);target.id=ids.get(target.id)}if(source instanceof frame.contentWindow.HTMLInputElement||source instanceof frame.contentWindow.HTMLSelectElement||source instanceof frame.contentWindow.HTMLTextAreaElement){if(source.type!=='file')target.value=source.value;if('checked'in source)target.checked=source.checked;target.removeAttribute('form')}if(source.tagName==='DETAILS')target.open=source.open;for(const v of [...target.attributes])if(v.name.startsWith('on'))target.removeAttribute(v.name);}
+ for(const t of b){for(const attr of ['for','list','aria-controls','aria-labelledby'])if(ids.has(t.getAttribute(attr)))t.setAttribute(attr,ids.get(t.getAttribute(attr)));}
+ const old=dest.querySelector(':focus'), oldId=old?.id, caret=old?.selectionStart, oldIndex=Array.from(dest.querySelectorAll('input,select,textarea,button')).indexOf(old); const wrap=el('div',null,'native-work');wrap.append(copy);dest.replaceChildren(wrap);
+ for(const t of copy.querySelectorAll('table')){const sc=el('div',null,'native-table-scroll');sc.style.overflowX='auto';t.before(sc);sc.append(t)}
+ const next=oldId?document.getElementById(oldId):oldIndex>=0?dest.querySelectorAll('input,select,textarea,button')[oldIndex]:null;if(next){next.focus({preventScroll:true});if(caret!=null)try{next.setSelectionRange(caret,caret)}catch{}}
+ mirrorCache.set(dest,{root,markup,variant,wrapper:wrap,sources:a});
+ return true;
+}
+function mirrorForms(e){
+ const src=mirrorMap.get(e.target);if(!src)return;const win=frame.contentWindow;
+ if(e.type==='input'||e.type==='change'){if(e.target.type==='file'){try{const files=new win.DataTransfer();for(const f of e.target.files)files.items.add(f);src.files=files.files}catch(err){fail(err);return}}else {src.value=e.target.value;if('checked'in src)src.checked=e.target.checked}src.dispatchEvent(new win.Event(e.type,{bubbles:true,cancelable:true}));}
+ else if(e.type==='click'){
+  if(e.target.closest('summary')){const summary=e.target.closest('summary'),nativeSummary=mirrorMap.get(summary);if(nativeSummary){e.preventDefault();nativeSummary.click();setTimeout(syncNative,30)}return}
+  const anchor=e.target.closest('a[href]');if(anchor){const original=mirrorMap.get(anchor);if(original&&/^https?:$/i.test(original.protocol)){anchor.href=original.href;anchor.target='_blank';anchor.rel='noopener noreferrer';return}}
+  if(e.target.matches('input,select,textarea,label,option'))return;
+  e.preventDefault();src.dispatchEvent(new win.MouseEvent('click',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));
+  if(src.hasAttribute('data-run')&&!nativeDoc().getElementById('modal').open&&!api().screen().studio){$('detail').close();closeStudio();home();activeSlot();return}
+ }else if(e.type==='submit'){e.preventDefault();src.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));}
+ else if(e.type==='keydown'){src.dispatchEvent(new win.KeyboardEvent('keydown',{key:e.key,bubbles:true,cancelable:true}));}
+ // These native panels provide live searches and score inputs. Project the
+ // immediate native result before the next keystroke/selection; the cached
+ // mirror prevents duplicate rebuilds for unchanged form trees.
+ if((e.type==='input'||e.type==='change')&&[11,75].includes(currentPage)&&$('moduleStudio').open)renderStudio();
+ else if(e.type!=='input')setTimeout(syncNative,0)
+}
+for(const id of ['studioYBody','detailContent','analysisRows','settingsRows','personForm'])for(const evt of ['input','change','click','submit','keydown'])$(id).addEventListener(evt,mirrorForms);
+function syncModal(){const doc=nativeDoc(),m=doc.getElementById('modal'),minor=doc.getElementById('minorCard');const active=minor.open?minor:m.open?m:null;if(active){$('detail').dataset.nativeModal='1';$('detailTitle').textContent=active.querySelector('h3,h2')?.textContent||'Bilgi';mirror(active,$('detailContent'));const mirrored=$('detailContent').querySelector('dialog');if(mirrored){mirrored.removeAttribute('id');mirrored.setAttribute('open','');mirrored.style.cssText='position:static;display:block;width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent;color:inherit;max-height:none';}if(!$('detail').open)$('detail').showModal();}else if($('detail').open&&$('detail').dataset.nativeModal){delete $('detail').dataset.nativeModal;$('detail').close()}}
+$('closeDetail').onclick=()=>{if(apiReady)api().closeModal();$('detail').close();if(apiReady&&$('personEditor').open)renderPeople()};
+$('detail').addEventListener('cancel',()=>apiReady&&api().closeModal());
+function closeStudio(){if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
+$('studioYBack').onclick=()=>{closeStudio();showCatalog(exactGroup)};$('studioYChart').onclick=()=>{closeStudio();home()};$('moduleStudio').addEventListener('cancel',closeStudio);
+const timedPages=new Set([17,18,19,20,21,22,23,24,25,26,30,38,39,42,43,44,47,48,49,50,51,52,54,55,56,57,58,61,62,63,64,65,66,67,69,71,72]);
+const uranianFocus={'Orta Noktalar':'uFocusTree','Gezegen Resimleri':'pictures','Asteroitler':'uAstPick','Hipotetik Gezegenler':'hypothetical','Katmanlar':'dialView','Uranyen Kesin Temaslar':'exact'};
+let firstStudioFocus='',lastStudyToolbar='',stationPending=true,contactPending=true,contactFormState=null,pairActive=false,relationshipPending=false,medicalPanelIndex=null;
+const medicalPanels={'Medikal Astrolojik Göstergeler':0,'Organ ve Sistem Kütüphanesi':1,'Mizaç Teorisi':2,'Mizaç Kaymaları':3,'Besin ve Mizaç Kütüphanesi':4,'Hazırlama ve Kombinasyonlar':5,'Medikal Kaynaklar ve Yöntemler':6,'Mizaç Hesaplama':2};
+const stagePageTitles={45:'Analiz Arşivi',68:'Analiz Arşivi',11:'Element Analizi',12:'Mizaç Hesaplama',44:'Astrocartography',53:'Yer Değiştirme',72:'Paran kesişimleri',57:'Doğuş ve batış',75:'Medikal Astrolojik Göstergeler'};
+function medProjection(){
+ const out=nativeDoc().getElementById('out');
+ if(medicalPanelIndex===null)medicalPanelIndex=medicalPanels[currentModule]??0;
+ if(api().medicalPanel()!==medicalPanelIndex)api().openMedical(medicalPanelIndex);
+ const root=out.querySelector('[data-med-panel="'+medicalPanelIndex+'"]');
+ if(!root)return;
+ const body=$('studioYBody');if(!mirror(root,body,currentModule))return;
+ const panel=body.querySelector('[data-med-panel]');
+ const notice=el('p','Tarihsel ve sembolik çalışma alanı. Sağlık durumu, tanı, tedavi, hastalık riski veya kişisel beslenme önerisi üretmez.','workNotice medCaution');
+ panel.prepend(notice);
+ // The native theory and A/B/C calculator share a source panel; only the requested part is visible.
+ if(medicalPanelIndex===2){
+   const children=[...panel.children],start=children.findIndex(n=>/^Astrolojik mizaç hesaplama$/i.test(n.textContent.trim())&&/^H[1-6]$/.test(n.tagName));
+   if(start>=0){for(const [i,n] of children.entries()){if(n===notice)continue;if(currentModule==='Mizaç Hesaplama'?i<start:i>=start)n.hidden=true;}}
+ }
+ for(const b of body.querySelectorAll('[data-jump="12"]'))b.onclick=e=>{e.stopPropagation();safe(()=>openModule('Mizaç Hesaplama'))};
+}
+function projectElements(){
+ const body=$('studioYBody'),root=body.querySelector('#native-ui-elementF'),result=root?.querySelector('[data-result]');if(!result)return;
+ // Keep the exact native tables, chart SVGs, weights and event sources, changing presentation only.
+ const resultTables=[...result.querySelectorAll(':scope > .scroll, :scope > .native-table-scroll')];
+ const pieGroup=[...result.children].find(n=>n.querySelector('svg[aria-label="Element dağılımı"]'));
+ const mode=currentModule;
+ if(resultTables.length>=2){
+   if(mode==='Element Analizi')resultTables[1].hidden=true;
+   if(mode==='Nitelik Analizi')resultTables[0].hidden=true;
+   if(mode==='Grafikler')for(const t of resultTables)t.hidden=true;
+ }
+ if(pieGroup&&mode!=='Grafikler')pieGroup.hidden=true;
+ const controls=el('details',null,'elementWeights');controls.id='elementWeights';controls.open=elementWeightsOpen;
+ const summary=el('summary','Gösterge konumları ve ağırlıkları');controls.append(summary);
+ summary.onclick=e=>{e.preventDefault();elementWeightsOpen=!controls.open;controls.open=elementWeightsOpen};
+ controls.ontoggle=()=>{if(controls.isConnected)elementWeightsOpen=controls.open};
+ // Native source note and inputs remain together, below the requested result.
+ const children=[...root.children];const sourceNote=children.find(n=>n.matches('.note')),sourceLink=children.find(n=>n.matches('p')&&n.querySelector('a'));
+ for(const child of children)if(child!==result&&child!==sourceNote&&child!==sourceLink)controls.append(child);
+ if(sourceNote)root.append(sourceNote);if(sourceLink)root.append(sourceLink);
+ root.append(controls);
+ if(mode==='Grafikler')controls.hidden=true;
+}
+let elementWeightsOpen=false,relocationSequence=0;
+function relocationToolbar(){
+ const current=api().relocationState(),details=el('details');details.id='relocationDetails';
+ details.append(el('summary','Yer seçimi · '+current.name+' ('+current.lat+'°, '+current.lon+'°)'));
+ const f=el('form',null,'workForm relocationForm'),q=el('input'),results=el('div',null,'relocationResults'),search=el('label','Şehir ara');
+ q.id='relocationSearch';q.type='search';q.placeholder='Şehir adı';search.classList.add('wideField');search.append(q);f.append(search,results);
+ const fields={};
+ for(const [k,name] of [['name','Yer adı'],['lat','Enlem'],['lon','Boylam']]){
+   const label=el('label',name),input=el('input');input.name=k;input.value=current[k];input.required=true;if(k!=='name')input.inputMode='decimal';else input.maxLength=160;label.append(input);f.append(label);fields[k]=input;
+ }
+ q.oninput=async()=>{const seq=++relocationSequence;try{const rows=await api().searchCities(q.value);if(seq!==relocationSequence||!q.isConnected)return;results.replaceChildren();for(const [city,country,region,lat,lon] of rows){const option=button([city,region,country].filter(Boolean).join(' · '),()=>{++relocationSequence;fields.name.value=city+', '+country;fields.lat.value=lat;fields.lon.value=lon;results.replaceChildren();q.value=city});results.append(option)}}catch(e){if(seq===relocationSequence)results.textContent='Şehir araması yapılamadı. Koordinatları elle girebilirsiniz.'}};
+ const run=el('button','Yer değiştirme haritasını hesapla','workApply');run.id='relocationRun';run.type='submit';
+ f.append(el('p','Doğum anı ve natal kayıt değişmez. Hesap yeni yerin koordinatlarına göre yapılır.','workNotice'),run);
+ f.onsubmit=e=>{e.preventDefault();safe(()=>{api().relocate(Object.fromEntries(Object.entries(fields).map(([k,input])=>[k,input.value])));renderStudyToolbar(true);renderStudio();})};
+ details.append(f);return details;
+}
+
+const pairPages=new Set([26,50,51]);
+const traditionalFocus={'Yıllık ve aylık profeksiyon':'tlProfections','Firdaria':'tlFirdaria','Zodiacal Releasing L1–L4':'tlZR'};
+function pairToolbar(){
+ const form=el('form',null,'workForm'), selects={}, records=api().list();
+ for(const slot of ['A','B']){
+  const label=el('label','Kişi '+slot), select=el('select');select.id='relationship'+slot;
+  select.append(new Option('Kişi seçin',''));
+  const profile=slots[slot];if(profile?.name&&profile.name!=='Adsız kişi')select.append(new Option(profile.name+' · '+profile.p.date+' · '+profile.p.place,'slot'));
+  for(const r of records)select.append(new Option(r.name+' · '+r.p.date+' · '+r.p.place,'case:'+r.index));
+  select.value=select.options[1]?.value==='slot'?'slot':'';label.append(select);form.append(label);selects[slot]=select;
+ }
+ const notice=el('p',relationshipPending?'İki kişinin doğum kaydını seçin.':'Yeni seçimleri uygulamak için tekrar hesaplayın.','workNotice');
+ const run=el('button','İlişki Haritasını Hesapla','workApply');run.id='relationshipRun';run.type='submit';
+ function validate(){run.disabled=!selects.A.value||!selects.B.value}
+ selects.A.onchange=selects.B.onchange=validate;validate();form.append(notice,run);
+ form.onsubmit=e=>{e.preventDefault();safe(()=>{
+   const chosen=Object.fromEntries(['A','B'].map(slot=>[slot,selects[slot].value==='slot'?slots[slot]:api().recordSnapshot(+selects[slot].value.split(':')[1])]));
+   api().openRelationship(currentPage,chosen.A,chosen.B);slots=chosen;selected='A';editingSlot='A';relationshipPending=false;renderStudyToolbar(true);renderStudio();refreshChart();
+ })};return form;
+}
+function studySaveToolbar(){
+ const details=el('details');details.id='studySaveDetails';details.append(el('summary','Analizi kaydet'));
+ const f=el('form',null,'workForm'),label=el('label','Analiz adı'),input=el('input');input.id='studySaveName';input.required=true;input.maxLength=160;input.value=api().state().name+' · '+currentModule;label.append(input);
+ const save=el('button','Kaydet','workApply');save.id='studySaveRun';save.type='submit';const notice=el('p','','workNotice');notice.id='studySaveStatus';notice.setAttribute('role','status');
+ f.append(label,save,notice);f.onsubmit=e=>{e.preventDefault();safe(()=>{api().saveStudy(input.value);notice.textContent='Analiz bu cihazdaki arşive kaydedildi.';})};
+ details.append(f);return details;
+}
+let archiveQuery='',archiveSignature='';
+function archiveNav(){const row=el('div',null,'tabs');for(const [page,title] of [[-2,'Kayıtlı analizler'],[68,'Gösterge ara'],[45,'Raporlar']]){const b=button(title,()=>safe(()=>{currentPage=page;if(page===-2)api().home();else api().openPage(page);renderStudyToolbar(true);renderStudio()}));b.dataset.archivePage=page;b.classList.toggle('active',currentPage===page);row.append(b)}const past=button('Harita geçmişi',()=>safe(()=>{api().openHistory();syncModal()}));past.id='archiveHistory';row.append(past);return row}
+function renderStudyArchive(){
+ const body=$('studioYBody'),records=api().studyRecords(),signature=JSON.stringify(records);
+ if(archiveSignature===signature&&body.querySelector('#archiveSearch'))return;archiveSignature=signature;
+ body.replaceChildren();const search=el('input');search.type='search';search.id='archiveSearch';search.placeholder='Analiz veya teknik ara';search.value=archiveQuery;search.setAttribute('aria-label','Analiz arşivinde ara');const list=el('div');body.append(search,list);
+ function draw(){archiveQuery=search.value;list.replaceChildren();const visible=records.filter(r=>norm(r.name+' '+r.title).includes(norm(archiveQuery)));if(!visible.length){list.append(el('p',records.length?'Aramaya uyan analiz yok.':'Henüz kaydedilmiş analiz yok.','muted'));return}
+ for(const r of visible){const card=el('article',null,'personCard'),b=button('',()=>safe(()=>{api().loadStudy(r.index);currentPage=api().screen().page;currentModule=stagePageTitles[currentPage]||r.title;$('studioYTitle').textContent=currentModule;pairActive=false;relationshipPending=false;medicalPanelIndex=medicalPanels[currentModule]??null;renderStudyToolbar(true);renderStudio();refreshChart()}),'archiveStudy');b.dataset.studyRecord=r.index;b.append(el('strong',r.name),el('small',[r.title,r.at].filter(Boolean).join(' · ')));const del=button('Analizi sil',()=>safe(()=>{if(confirm(r.name+' silinsin mi?')){api().archiveDelete(r.index);archiveSignature='';renderStudyArchive()}}));del.dataset.deleteStudy=r.index;card.append(b,del);list.append(card)}}
+ search.oninput=draw;draw();
+}
+function contactToolbar(){
+ const opts=api().contactOptions();if(!contactFormState)contactFormState={days:7,step:8,moving:1,target:0,angle:0};
+ const fields=[['days','Tarama süresi',[7,30,90,180,365].map(x=>[x,x+' gün'])],['step','Tarama adımı',[[8,'3 saat'],[24,'1 saat'],[48,'30 dakika'],[96,'15 dakika']]],['moving','Transit cismi',opts.moving.map((v,i)=>[i,v])],['angle','Açı',[0,22.5,30,45,60,67.5,72,90,112.5,120,135,144,150,157.5,180].map(x=>[x,x+'°'])],['target','Natal gösterge',opts.target.map((v,i)=>[i,v])]];
+ const f=el('form',null,'workForm'),selects={};for(const [key,title,values] of fields){const l=el('label',title),select=el('select');select.id='contact-'+key;for(const [v,name] of values)select.append(new Option(name,v));select.value=contactFormState[key];select.onchange=()=>contactFormState[key]=Number(select.value);l.append(select);f.append(l);selects[key]=select}
+ const run=el('button','Kesin temasları tara','workApply');run.id='contactRun';run.type='submit';f.append(run);f.onsubmit=e=>{e.preventDefault();run.disabled=true;contactFormState=Object.fromEntries(Object.entries(selects).map(([k,v])=>[k,Number(v.value)]));contactPending=true;$('studioYBody').replaceChildren(el('p','Kesin temas taraması çalışıyor…','muted'));requestAnimationFrame(()=>setTimeout(()=>safe(()=>{try{api().detailScreen('contacts',contactFormState);contactPending=false;renderStudio()}finally{run.disabled=false}}),40))};return f
+}
+function jumpUranian(target){
+ const body=$('studioYBody');let node;
+ if(target==='hypothetical'){node=body.querySelector('[data-u="uh"]')?.closest('label');}
+ else if(target==='exact'){node=[...body.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent.includes('Kesin transit temasları · ayarlar'));}
+ else node=body.querySelector('#native-ui-'+target);
+ if(node){if(node.tagName==='DETAILS'){node.open=true;const original=mirrorMap.get(node);if(original)original.open=true;}node.scrollIntoView({block:'start'})}
+}
+function renderStudyToolbar(force=false){
+ const tools=$('studioYTools'),state=api().screen(),p=api().state().p;
+ const pages=routes[currentModule]||[],key=JSON.stringify([currentModule,currentPage,p.transit,p.tt,p.tz,state.studio,pairActive,relationshipPending,medicalPanelIndex,currentPage===53?api().relocationState():null]);
+ if(!force&&lastStudyToolbar===key)return;lastStudyToolbar=key;tools.replaceChildren();tools.hidden=false;
+ if(pages.length>1){const row=el('div',null,'tabs');for(const i of pages){const b=button(api().titles()[i-1],()=>safe(()=>{currentPage=i;api().openPage(i);renderStudyToolbar(true);renderStudio()}));b.classList.toggle('active',currentPage===i);row.append(b)}tools.append(row)}
+ if(pairActive&&pairPages.has(currentPage))tools.append(pairToolbar());
+ if(currentModule==='Analiz Arşivi')tools.append(archiveNav());
+ if(currentPage===-2)return;
+ if(currentPage===-3){const date=el('details');date.id='studioTransitDetails';date.append(el('summary','Transit başlangıcı · '+p.transit+' '+p.tt+' UTC'+p.tz),transitForm(()=>{renderStudyToolbar(true);renderStudio()}));tools.append(date,contactToolbar());return;}
+ if(currentPage===-4){const b=button('CL referans verisi',()=>safe(()=>{api().openCL();syncModal()}));b.id='auditCL';tools.append(b);return;}
+ if(currentModule==='Mizaç Hesaplama'){const b=button(currentPage===12?'A/B/C hesaplamasına dön':'Eski dört gösterge modelini aç',()=>safe(()=>{currentPage=currentPage===12?75:12;if(currentPage===75)api().openMedical(2);else api().openPage(12);renderStudyToolbar(true);renderStudio()}));b.id='legacyTemperament';tools.append(b)}
+ if(currentPage===53)tools.append(relocationToolbar());
+ if(currentPage===43){const row=el('div',null,'tabs');for(const [name,target] of [['Profeksiyon','tlProfections'],['Firdaria','tlFirdaria'],['Zodiacal Releasing','tlZR']])row.append(button(name,()=>jumpUranian(target)));tools.append(row)}
+ if(currentPage===66)tools.append(el('p','Dört ayrı gerçek harita ve ortak konum tablosu.','workNotice'));
+ if(currentPage===17){
+  const row=el('div',null,'tabs');for(const n of [360,90,45,22.5]){const b=button(n+'°',()=>safe(()=>{api().dial(n);renderStudio();renderStudyToolbar(true)}));b.dataset.dialScale=n;b.classList.toggle('active',state.dial===n);row.append(b)}tools.append(row)
+ }
+ if((timedPages.has(currentPage)||currentPage===-1||(currentPage===75&&medicalPanelIndex===0))&&!relationshipPending){const d=el('details');d.id='studioTransitDetails';d.append(el('summary','Hedef / transit · '+p.transit+' '+p.tt+' UTC'+p.tz),transitForm(()=>{renderStudyToolbar(true);renderStudio()}));tools.append(d)}
+ if(currentPage===-1){
+  const f=el('form',null,'workForm'),duration=el('select'),step=el('select'),durationLabel=el('label','Tarama süresi'),stepLabel=el('label','Tarama adımı');
+  duration.id='stationDuration';step.id='stationStep';
+  for(const v of [7,30,90,180,365]){const o=el('option',v+' gün');o.value=v;duration.append(o)}
+  for(const [v,n] of [[8,'3 saat'],[24,'1 saat'],[48,'30 dakika'],[96,'15 dakika']]){const o=el('option',n);o.value=v;step.append(o)}
+  durationLabel.append(duration);stepLabel.append(step);f.append(durationLabel,stepLabel);
+  const run=el('button','Durağanlıkları Tara','workApply');run.id='stationRun';run.type='submit';f.append(run);
+  f.onsubmit=e=>{e.preventDefault();run.disabled=true;run.textContent='Taranıyor…';$('studioYBody').replaceChildren(el('p','Hassas durağanlık taraması çalışıyor. Seçilen aralığa göre uzun sürebilir.','muted'));stationPending=true;
+    requestAnimationFrame(()=>setTimeout(()=>safe(()=>{try{api().stationScreen(duration.value,step.value);stationPending=false;renderStudio();}finally{run.disabled=false;run.textContent='Durağanlıkları Tara'}}),40));
+  };tools.append(f);
+ }
+ if(state.studio&&![11,44,53,57,72,74,75].includes(currentPage)){const row=el('div',null,'workToolbar'),label=el('label','Orb (°)'),input=el('input');input.type='number';input.min=0;input.max=15;input.step=.1;input.value=state.orb;input.style.width='75px';label.append(input);row.append(label,button('Orbu uygula',()=>safe(()=>{api().studyOrb(input.value);renderStudio()})));tools.append(row)}
+ if(state.studio&&currentPage>0&&![11,75].includes(currentPage)&&!(pairActive&&relationshipPending)){
+  tools.append(studySaveToolbar());const report=el('details');report.append(el('summary','Analiz raporu'));const row=el('div',null,'person-actions');for(const [key,title] of [['reportAdd','Rapora ekle'],['reportOpen','Raporu aç'],['csvReport','CSV indir'],['xls','Excel indir'],['pdf','Yazdır / PDF']]){const b=button(title,()=>safe(()=>{api().reportAction(key);syncModal()}));b.id='report-'+key;row.append(b)}report.append(row);tools.append(report);
+ }
+ if(currentPage===46){const row=el('div',null,'person-actions'),b=button('CL referans verisi',()=>safe(()=>{api().openCL();syncModal()}));b.id='openCL';const delta=button('Swiss / Moshier fark tablosu',()=>safe(()=>{currentPage=-4;currentModule='Hesaplama Araçları';$('studioYTitle').textContent='Motor farkları';api().detailScreen('audit');renderStudyToolbar(true);renderStudio()}));delta.id='motorDifferences';row.append(b,delta);tools.append(row)}
+ tools.hidden=!tools.children.length;
+}
+function renderStudio(){
+ if(currentPage===-2){renderStudyArchive();return}
+ if(pairActive&&relationshipPending){$('studioYBody').replaceChildren(el('p','İlişki haritası için A ve B kişilerini seçip hesaplayın.','muted'));return}
+ const state=api().screen();if(currentPage>0&&state.studio&&state.page!==currentPage){
+   currentPage=state.page;
+   if(currentPage===12){currentModule='Mizaç Hesaplama';$('studioYTitle').textContent=currentModule;medicalPanelIndex=2;}
+   if(!(routes[currentModule]||[]).includes(currentPage)){currentModule=stagePageTitles[currentPage]||api().titles()[currentPage-1];$('studioYTitle').textContent=currentModule;pairActive=false;relationshipPending=false;medicalPanelIndex=medicalPanels[currentModule]??null;}
+   renderStudyToolbar(true);
+ }
+ if(currentPage===75){medProjection();return}
+ if(currentPage===-3&&contactPending){if(!$('studioYBody').textContent.includes('tarama çalışıyor'))$('studioYBody').replaceChildren(el('p','Transit cismini, açıyı, natal göstergeyi ve dönemini seçin.','muted'));return}
+ if(currentPage===-1&&stationPending){if(!$('studioYBody').textContent.includes('tarama çalışıyor'))$('studioYBody').replaceChildren(el('p','Başlangıç tarihini, süreyi ve tarama adımını seçin.','muted'));return}
+ const out=nativeDoc().getElementById([-1,-3,-4].includes(currentPage)?'detail':'out');if(!out)return;
+ // Preserve the actual fold state synchronously, including before the browser's toggle event.
+ if(currentPage===11&&$('moduleStudio').open&&$('elementWeights'))elementWeightsOpen=$('elementWeights').open;
+ const replaced=mirror(out,$('studioYBody'),currentModule+'|'+currentPage);
+ if(replaced&&currentPage===11)projectElements();
+ if(currentPage===-3){const bar=$('studioYBody').querySelector('.bar');if(bar)bar.hidden=true}
+ if(currentPage===68){for(const id of ['backup','restoreFile','readbackup']){const n=$('studioYBody').querySelector('#native-ui-'+id);if(n)n.hidden=true}}
+ if(currentPage===45){const n=$('native-ui-archive');if(n)n.hidden=true}
+ if(currentPage===12){if(!$('legacyTemperamentNotice')){const note=el('p','Eski model · tarihsel sembolik yöntem; A/B/C hesaplamasından ayrıdır. Sağlık veya beslenme değerlendirmesi değildir.','workNotice');note.id='legacyTemperamentNotice';$('studioYBody').prepend(note)}}
+ if(currentPage===53){const old=$('studioYBody').querySelector('[data-text="rel"]')?.closest('.bar');if(old)old.hidden=true;}
+ if(pairActive&&pairPages.has(currentPage))for(const panel of $('studioYBody').querySelectorAll('.partner17'))panel.hidden=true;
+ if(firstStudioFocus){const t=firstStudioFocus;firstStudioFocus='';requestAnimationFrame(()=>jumpUranian(t));}
+ if(currentPage===17){const oldScale=$('studioYBody').querySelector('#native-ui-urange');if(oldScale)oldScale.hidden=true;for(const b of $('studioYTools').querySelectorAll('[data-dial-scale]'))b.classList.toggle('active',Number(b.dataset.dialScale)===state.dial);
+ const pics=$('studioYBody').querySelector('#native-ui-gotoPics');if(pics)pics.onclick=e=>{e.stopPropagation();jumpUranian('pictures')};
+ }
+}
+function openModule(title){
+ if(title==='Kişi Kütüphanesi')return openPeople();
+ if(title==='Kişi İçe/Dışa Aktar')return openTransfer();
+ if(title==='Analiz Arşivi'){archiveSignature='';archiveQuery='';currentModule=title;currentPage=-2;api().home();$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudyArchive();$('moduleStudio').showModal();return}
+ if(title==='Uygulama Görünümü')return openAppearance();
+ if(title==='Yedekleme ve Geri Yükleme')return openTransfer(true);
+ if(title==='Orb Ayarları')return openOrbSettings();
+ if(title==='Çift Harita'||title==='Üçlü Harita'){api().choose(title==='Çift Harita'?2:4);home();return}
+ if(title==='Transit'){api().choose(1);home();return}
+ const prefs={'Hesaplama Motoru':['engine'],'Zodyak ve Ayanamsa':['z'],'Ev Sistemleri':['h'],'Astrolojik Hesaplama Tercihleri':['node']};
+ if(Object.hasOwn(prefs,title))return openPreferences(title,prefs[title]);
+ if(title==='Kesin Temaslar'){currentModule=title;currentPage=-3;contactPending=true;contactFormState=null;api().home();$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();if(!$('moduleStudio').open)$('moduleStudio').showModal();return}
+ if(title==='Durağanlıklar'){currentModule=title;currentPage=-1;stationPending=true;api().home();$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();if(!$('moduleStudio').open)$('moduleStudio').showModal();return}
+ const pages=routes[title];if(!pages?.length){$('detailTitle').textContent=title;$('detailContent').replaceChildren(el('p','Bu menünün özel bağlantısı henüz tamamlanmadı.'));$('detail').showModal();return}
+ currentModule=title;currentPage=pages[0];$('studioYTitle').textContent=title;medicalPanelIndex=medicalPanels[title]??null;elementWeightsOpen=false;
+ if(pairPages.has(currentPage)){activeSlot();pairActive=true;relationshipPending=true;api().home();}
+ else if(medicalPanelIndex!==null)api().openMedical(medicalPanelIndex);
+ else if(title.includes('° Kadran'))api().dial(Number(title.split('°')[0]));
+ else {api().openPage(currentPage);if(currentPage===17)firstStudioFocus=uranianFocus[title]||'';if(currentPage===43)firstStudioFocus=traditionalFocus[title]||'';}
+ renderStudyToolbar(true);renderStudio();if(!$('moduleStudio').open)$('moduleStudio').showModal();
+}
+function detailForm(title){delete $('detail').dataset.nativeModal;$('detailTitle').textContent=title;const d=$('detailContent');d.replaceChildren();if(!$('detail').open)$('detail').showModal();return d}
+function openPreferences(title,keys){const d=detailForm(title),f=nativeDoc().getElementById('f'),selects=[];for(const key of keys){const s=f.elements[key];if(!s)continue;const l=el('label',s.closest('label')?.childNodes[0]?.textContent||key),c=s.cloneNode(true);c.id='pref-'+key;c.removeAttribute('name');c.value=s.value;l.append(c);d.append(l);selects.push([key,c])}const apply=button('Uygula',()=>safe(()=>{if(!api().setPreferences(Object.fromEntries(selects.map(([k,c])=>[k,c.value]))))throw Error('Hesaplama başarısız');activeSlot();$('detail').close();refreshChart();renderAnalysis()}));apply.id='prefApply';d.append(apply)}
+function openOrbSettings(){const d=detailForm('Orb Ayarları'),o=api().orbPrefs(),f=el('form',null,'workForm'),inputs={};for(const [key,title] of [['chart','Harita açı orbu (°)'],['study','Analiz başlangıç orbu (°)']]){const l=el('label',title),c=el('input');c.id=key+'Orb';c.type='number';c.min=0;c.max=15;c.step=.1;c.required=true;c.value=o[key];inputs[key]=c;l.append(c);f.append(l)}const apply=el('button','Kaydet');apply.id='orbSave';apply.type='submit';const reset=button('Varsayılana dön',()=>{inputs.chart.value=6;inputs.study.value=1});reset.id='orbReset';f.append(el('p','Medikal analizlerin kendi orb ayarları ayrıdır.','muted small'),apply,reset);f.onsubmit=e=>{e.preventDefault();safe(()=>{api().setOrbPrefs(+inputs.chart.value,+inputs.study.value);$('detail').close();refreshChart();renderAnalysis()})};d.append(f)}
+function openAppearance(){const d=detailForm('Uygulama Görünümü'),row=el('div',null,'person-actions');for(const [mode,title] of [['dark','Koyu'],['light','Açık']]){const b=button(title,()=>{setTheme(mode);openAppearance()});b.id='theme-'+mode;b.classList.toggle('active',document.body.classList.contains('light')===(mode==='light'));row.append(b)}d.append(row)}
+async function exportPng(){
+ try{const svg=nativeDoc().querySelector('#wheel svg')?.cloneNode(true);if(!svg)throw Error('Harita hazır değil.');svg.setAttribute('xmlns','http://www.w3.org/2000/svg');const box=svg.viewBox.baseVal,w=box.width||640,h=box.height||640;const scale=1600/Math.max(w,h),canvas=document.createElement('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);svg.setAttribute('width',canvas.width);svg.setAttribute('height',canvas.height);svg.removeAttribute('style');const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml;charset=utf-8'}));try{const img=new Image();img.src=url;await img.decode();canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('PNG oluşturulamadı.');const link=el('a'),out=URL.createObjectURL(blob);link.href=out;link.download='AstroNova-harita.png';link.click();setTimeout(()=>URL.revokeObjectURL(out),1500)}finally{URL.revokeObjectURL(url)}}catch(e){fail(e)}
+}
+function downloadJSON(data,filename){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function openTransfer(full=false){
+ const d=detailForm(full?'Yedekleme ve Geri Yükleme':'Kişi İçe/Dışa Aktar'),exportBtn=button(full?'Çalışma alanını dışa aktar (JSON)':'Kişileri dışa aktar (JSON)',()=>safe(()=>{const data=full?api().exportWorkspace():api().exportPeople();if(full)data.theme=document.body.classList.contains('light')?'light':'dark';downloadJSON(data,full?'AstroNova-calisma-alani.json':'AstroNova-kisiler.json')}));exportBtn.id=full?'workspaceExport':'peopleExport';
+ const note=el('p',full?'Kişiler, grup ve notlar, kayıtlı analizler ve desteklenen ayarları yedekler. Geçici geçmiş ve harici JPL dosyası dahil değildir.':'Kişi arşivi, grup ve notları içerir. Eski AstroNova1 JSON arşivleri de içe aktarılabilir.','muted small');
+ const l=el('label',full?'Çalışma alanı yedeğini seç':'Kişi arşivini seç'),input=el('input');input.type='file';input.accept='.json,application/json';input.id='archiveInput';l.append(input);const status=el('p','Dosya seçilmedi.','workNotice');status.id='archiveStatus';status.setAttribute('role','status');let data=null,sequence=0;const apply=button('İçe aktar',()=>safe(()=>{if(!data)return;if(full&&!confirm('Kayıtlar birleştirilecek; hesaplama ve görünüm ayarları yedekten uygulanacak. Devam edilsin mi?'))return;const x=api().importArchive(data,full);if(full&&['light','dark'].includes(data.theme))setTheme(data.theme);status.textContent=x.people+' kişi, '+x.analyses+' analiz eklendi; '+x.skipped+' mevcut kayıt atlandı.';data=null;apply.disabled=true;activeSlot();refreshChart();renderAnalysis();if($('personEditor').open)renderPeople()}));apply.id='archiveApply';apply.disabled=true;
+ input.onchange=async()=>{const seq=++sequence;data=null;apply.disabled=true;const file=input.files[0];if(!file){status.textContent='Dosya seçilmedi.';return}try{if(file.size>8*1024*1024)throw Error('Dosya 8 MB sınırını aşıyor.');const parsed=JSON.parse(await file.text());if(seq!==sequence)return;const x=api().previewImport(parsed,full);data=parsed;status.textContent=x.people+' yeni kişi, '+x.analyses+' yeni analiz, '+x.skipped+' mevcut kayıt atlanacak. '+(full?'Ayarlar da uygulanacak.':'Mevcut kişilerin üzerine yazılmaz.');apply.disabled=false}catch(e){if(seq!==sequence)return;status.textContent='Dosya kabul edilmedi: '+e.message}};
+ d.append(note,exportBtn,l,status,apply);if(!full){const sf=button('Solar Fire dosyasından içe aktar',()=>safe(()=>{api().openSF();syncModal()}));sf.id='solarFireImport';d.append(sf)}d.append(el('p','Kişisel verileri içeren yedek dosyalarını güvenli bir yerde saklayın.','muted small'))
+}
+// Native layer catalogue and view choices. Inline settings never scroll into results or catalog.
+function closeInline(){settings.hidden=true;currentSettings='';$('indicatorOptions').classList.remove('active');$('viewOptions').classList.remove('active');$('workspace').scrollTop=0}
+function settingsRow(data,fn){const l=el('label',null,'optionRow'),c=el('input'),t=el('span',(data.tag?data.tag+' ':'')+data.name);c.type='checkbox';c.checked=data.checked;c.onchange=()=>safe(()=>{fn(data.key,c.checked);refreshChart()});l.append(c,t);return l}
+function categories(){if(currentSettings==='Astrolojik Göstergeler'){const a=api().layers();a[0].title='Gezegenler ve Ay düğümü';return a}return [{title:'Görünüm',entries:[{key:'aspect',name:'Açı çizgileri'},{key:'hLines',name:'Ev çizgileri'},{key:'deg',name:'Gösterge dereceleri'}].map(x=>({...x,checked:api().view().flatMap(g=>g.entries).find(v=>v.key===x.key)?.checked}))},...api().view()]}
+function drawSettings(){const rows=$('settingsRows');rows.replaceChildren();const indicator=currentSettings==='Astrolojik Göstergeler',g=categories().find(g=>g.title===currentCategory);if(!g)return;for(const r of g.entries.filter(v=>norm(v.name).includes(norm($('settingsSearch').value))))rows.append(settingsRow(r,indicator?api().layer:api().setView));if(!indicator&&currentCategory==='Görünüm'){rows.append(button('Tam ekran',fullscreen),button('Harita Görselini Dışa Aktar (SVG)',()=>api().exportChart()),button('PNG olarak dışa aktar',()=>exportPng()));const l=el('label','Derece-dakika gösterimi'),s=el('select');for(const [v,t] of [['floor','Tamamlanan dakika'],['nearest','En yakın dakika (burç içi)']]){const o=el('option',t);o.value=v;s.append(o)}s.value=api().minute();s.onchange=()=>{api().setMinute(s.value);refreshChart()};l.append(s);rows.append(l)}}
+function openInline(name){safe(()=>{if(currentSettings===name)return closeInline();currentSettings=name;settings.hidden=false;$('settingsTitle').textContent=name;$('settingsSearch').hidden=name!=='Astrolojik Göstergeler';$('settingsSearch').value='';$('indicatorOptions').classList.toggle('active',name==='Astrolojik Göstergeler');$('viewOptions').classList.toggle('active',name==='Harita Görünümü');const cats=$('settingsCats');cats.replaceChildren();const groups=categories();currentCategory=groups[0].title;for(const g of groups){const b=button(g.title,()=>{currentCategory=g.title;$('settingsSearch').value='';for(const c of cats.children)c.classList.toggle('active',c===b);drawSettings();$('settingsRows').scrollTop=0});b.classList.toggle('active',g.title===currentCategory);cats.append(b)}drawSettings();settings.scrollIntoView({block:'nearest'})})}
+$('settingsSearch').oninput=drawSettings;$('indicatorOptions').onclick=()=>openInline('Astrolojik Göstergeler');$('viewOptions').onclick=()=>document.body.classList.contains('anp-fullscreen-fallback')||document.fullscreenElement?fullscreen():openInline('Harita Görünümü');$('settingsReset').onclick=()=>safe(()=>{if(currentSettings==='Astrolojik Göstergeler')api().resetLayers();else api().resetView();drawSettings();refreshChart()});
+async function fullscreen(){const w=$('workspace'),active=w.classList.contains('anp-fullscreen');if(active){if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});document.body.classList.remove('anp-fullscreen-fallback');w.classList.remove('anp-fullscreen');$('viewOptions').textContent='Harita Görünümü';home();return}closeInline();w.classList.add('anp-fullscreen');document.body.classList.add('anp-fullscreen-fallback');$('viewOptions').textContent='Ana Ekrana Dön';try{await w.requestFullscreen?.()}catch{}}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('workspace').classList.contains('anp-fullscreen')){document.body.classList.remove('anp-fullscreen-fallback');$('workspace').classList.remove('anp-fullscreen');$('viewOptions').textContent='Harita Görünümü'}});
+// Actual native results instead of prototype positions.
+const tabs=['Konumlar','Açılar','Evler','Açı Kalıpları','Harita Şekli','Tablolar'];for(const t of tabs){const b=button(t,()=>safe(()=>{analysis=t;renderAnalysis()}));$('analysisTabs').append(b)}
+function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');if(!['Açı Kalıpları','Harita Şekli'].includes(analysis)||!d.querySelector('.r40Body'))d.replaceChildren();[...$('analysisTabs').children].forEach(x=>x.classList.toggle('active',x.textContent===analysis));
+ if(analysis==='Konumlar'&&api().rings()){mirror(nativeDoc().getElementById('positions'),d);return}
+ if(analysis==='Konumlar'){const g=nativeDoc().getElementById('groups');if(g.children[0]&&!g.children[0].classList.contains('on'))g.children[0].click();for(const p of api().chartData()){const row=el('div',null,'resultRow'),pos=el('span');pos.append(document.createTextNode(p.glyph+' '+p.name+' · '));const val=el('span');val.innerHTML=p.position;pos.append(val);const info=button('ⓘ',()=>showPointInfo(p.index));info.setAttribute('aria-label',p.name+' bilgisi');const c=el('input');c.type='checkbox';c.checked=p.checked;c.onchange=()=>{api().layer('hide'+p.index,c.checked);refreshChart()};row.append(pos,info,c);d.append(row)}}
+ else if(analysis==='Evler'){const b=nativeDoc().getElementById('groups');if(b.children[2]&&!b.children[2].classList.contains('on'))b.children[2].click();mirror(nativeDoc().getElementById('positions'),d)}
+ else if(analysis==='Açı Kalıpları'||analysis==='Harita Şekli'){
+ const root=nativeDoc().getElementById('r40Main'),toggle=root.querySelector('[data-r40="open"]');if(toggle?.getAttribute('aria-expanded')==='false')toggle.click();
+ const changed=mirror(root,d,analysis);if(changed){const titles=[...d.querySelectorAll('.r40Title')],results=[...d.querySelectorAll('.r40Results')],hide=analysis==='Açı Kalıpları'?1:0;for(const n of [titles[hide],results[hide]])if(n)n.hidden=true;const btn=d.querySelector('.r40Toggle');if(btn)btn.hidden=true;d.append(button('Diğer haritalarda incele',()=>safe(()=>openNativePage(60,'Açı Kalıpları ve Harita Şekilleri'))))}
+ refreshChart();
+ }
+ else if(analysis==='Açılar'){d.append(button('Açı matrisi',()=>safe(()=>openNativePage(59,'Açı matrisi'))),button('Paralel ve kontraparalel',()=>safe(()=>openNativePage(10,'Paralel açılar'))))}
+ else for(const [n,id] of [['Kraliyet yıldızları',1],['Behennyan yıldızları',2],['Antisya',3],['Deklinasyon dışı',4],['Ay fazı',5],['Element ve nitelik',11],['Almuten Figuris',13],['Kura noktaları',6],['Sabit yıldız kataloğu',41]])d.append(button(n,()=>safe(()=>openNativePage(id,n))))
+}
+function openNativePage(i,title){currentPage=i;currentModule=title;api().openPage(i);$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();$('moduleStudio').showModal()}
+// Person archive: native records plus stable IDs, groups and notes.
+const personForm=$('personForm'),pf=personForm.elements;
+let editingPersonId=null,citySequence=0;
+function formStatus(text){$('personStatus').textContent=text}
+function fillGroups(target,all=false){const old=target.value;target.replaceChildren();for(const [key,label] of [...(all?[['','Tümü'],['__none','Grupsuz']]:[['','Grup yok']]),...api().groups().map(n=>[n,n])]){const o=el('option',label);o.value=key;target.append(o)}if([...target.options].some(o=>o.value===old))target.value=old}
+function peopleTab(id){$('savedTab').hidden=id!=='listTab';personForm.hidden=id!=='infoTab';$('groupsTab').hidden=id!=='groupTab';for(const key of ['listTab','infoTab','groupTab'])$(key).classList.toggle('active',key===id);$('peopleBody').scrollTop=0}
+function openPeople(){safe(()=>{peopleTab('listTab');$('peopleSearch').value='';formStatus('');renderPeople();if(!$('personEditor').open)$('personEditor').showModal()})}
+function renderPeople(){
+ const all=api().list();fillGroups($('peopleGroupFilter'),true);const filter=$('peopleGroupFilter').value,q=norm($('peopleSearch').value),sort=$('peopleSort').value;
+ const list=all.filter(c=>(!filter||(filter==='__none'?!c.personGroup:c.personGroup===filter))&&norm([c.name,c.p.place,c.p.date,c.notes].join(' ')).includes(q));
+ if(sort==='name')list.sort((a,b)=>a.name.localeCompare(b.name,'tr'));else if(sort==='date')list.sort((a,b)=>a.p.date.split('.').reverse().join('').localeCompare(b.p.date.split('.').reverse().join('')));
+ $('peopleCount').textContent=list.length+' / '+all.length+' kişi';$('savedPeople').replaceChildren();for(const s of ['A','B'])$('edit'+s).textContent=s+' · '+(slots[s]?.name||'Kişi seçilmedi');
+ for(const c of list){const a=el('article',null,'personCard');a.dataset.personId=c.personId;a.append(el('strong',c.name),el('p',[c.p.date,c.p.time,c.p.place].join(' · '),'muted small'));if(c.personGroup)a.append(el('p','Grup: '+c.personGroup,'small'));if(c.notes)a.append(el('p',c.notes,'personNote small'));
+ const row=el('div',null,'person-actions');for(const s of ['A','B'])row.append(button(s+' · Haritayı Aç',()=>safe(()=>{activeSlot();selected=editingSlot=s;api().loadRecord(c.index);activeSlot();$('personEditor').close();home()})));
+ const edit=button('Düzenle',()=>safe(()=>editPerson(c.personId)));edit.dataset.personEdit=c.personId;const del=button('Sil',()=>safe(()=>{if(!confirm(c.name+' silinsin mi?'))return;api().deletePerson(c.personId);for(const s of ['A','B'])if(slots[s]?.personId===c.personId)slots[s]=s===selected?api().snapshot():null;formStatus('Kişi silindi.');renderPeople()}));del.dataset.personDelete=c.personId;row.append(edit,del);a.append(row);$('savedPeople').append(a)}
+ if(!list.length)$('savedPeople').append(el('p',all.length?'Aramaya uyan kişi yok.':'Kayıtlı kişi yok. Yeni kişi ekleyin.','muted'));
+}
+function refreshOffsets(){try{const date=pf.date.value,time=pf.time.value||'12:00:00',zone=pf.zone.value.trim();$('zoneChoices').replaceChildren();if(!zone){$('zoneInfo').textContent='Sabit UTC farkı kullanılacak.';return}const opts=api().offsets(date,time,zone);if(opts.length===1){pf.offset.value=opts[0];$('zoneInfo').textContent='UTC'+opts[0]}else {if(!opts.includes(pf.offset.value))pf.offset.value='';$('zoneInfo').textContent=opts.length?'Çakışan yerel saat: UTC seçin.':'Atlanan yerel saat.';for(const choice of opts)$('zoneChoices').append(button('UTC'+choice,()=>{pf.offset.value=choice;$('zoneInfo').textContent='UTC'+choice}))}}catch(e){pf.offset.value='';$('zoneInfo').textContent='Geçerli tarih, saat ve saat dilimi girin.'}}
+function setupPersonForm(){++citySequence;personForm.reset();fillGroups(pf.group);$('cityResults').replaceChildren();$('zoneInfo').textContent='';$('zoneChoices').replaceChildren();peopleTab('infoTab');formStatus('')}
+function editPerson(key){const r=api().personById(key);setupPersonForm();editingPersonId=key;editingSlot=selected;for(const s of ['A','B'])if(slots[s]?.personId===key)editingSlot=s;$('personEditTitle').textContent='Kişiyi Düzenle';for(const k of ['date','time','place','lat','lon'])pf[k].value=r.p[k];pf.name.value=r.name;pf.zone.value=r.atlasTimeZone||'';pf.offset.value=r.p.zone;pf.timeAccuracy.value=r.timeAccuracy||({'Biliniyor':'exact','Yaklaşık':'approx','Bilinmiyor':'unknown'})[r.p.birthTimeStatus]||'unspecified';pf.group.value=r.personGroup||'';pf.notes.value=r.notes||'';refreshOffsets()}
+$('peopleSearch').oninput=()=>safe(renderPeople);$('peopleGroupFilter').onchange=$('peopleSort').onchange=()=>safe(renderPeople);
+$('exitPeople').onclick=()=>$('personEditor').close();$('listTab').onclick=()=>safe(()=>{peopleTab('listTab');renderPeople()});
+$('infoTab').onclick=()=>safe(()=>{setupPersonForm();editingPersonId=null;$('personEditTitle').textContent='Yeni Kişi · '+editingSlot;pf.time.value='12:00:00'});
+pf.place.addEventListener('input',async()=>{const seq=++citySequence;const rows=await api().searchCities(pf.place.value);if(seq!==citySequence)return;$('cityResults').replaceChildren();for(const [name,country,region,lat,lon,zone] of rows)$('cityResults').append(button([name,region,country].join(' · '),()=>{++citySequence;pf.place.value=name+', '+country;pf.lat.value=lat;pf.lon.value=lon;pf.zone.value=zone;$('cityResults').replaceChildren();refreshOffsets()}))});
+for(const field of [pf.date,pf.time,pf.zone])field.addEventListener('change',refreshOffsets);
+$('pickDate').onclick=()=>{try{$('nativeDate').showPicker()}catch{}};
+$('nativeDate').onchange=()=>{pf.date.value=$('nativeDate').value.split('-').reverse().join('.');refreshOffsets()};
+$('pickTime').onclick=()=>{try{$('nativeTime').showPicker()}catch{}};
+$('nativeTime').onchange=()=>{pf.time.value=$('nativeTime').value;refreshOffsets()};
+$('cancelPerson').onclick=()=>$('listTab').click();
+personForm.onsubmit=e=>{e.preventDefault();safe(()=>{if(!pf.offset.value)throw Error('Geçerli UTC farkını belirleyin.');const input=Object.fromEntries(new FormData(personForm));input.zone=input.zone.trim();if(!input.time&&input.timeAccuracy==='unknown')input.time='12:00:00';if(!input.time)throw Error('Doğum saati girin.');activeSlot();const next=api().commitPerson(input,true,editingPersonId);for(const s of ['A','B'])if(editingPersonId&&slots[s]?.personId===editingPersonId)slots[s]=next;selected=editingSlot;slots[selected]=next;formStatus('Kişi kaydedildi.');if(e.submitter?.id==='saveOpenPerson'){$('personEditor').close();home()}else $('listTab').click();refreshChart();renderAnalysis()})};
+function renderGroups(){const all=api().list(),list=$('peopleGroupList');list.replaceChildren();for(const name of api().groups()){const a=el('article',null,'personCard'),input=el('input');input.value=name;input.maxLength=60;input.setAttribute('aria-label',name+' grup adı');input.dataset.groupName=name;const row=el('div',null,'person-actions'),rename=button('Adını değiştir',()=>safe(()=>{api().editGroup('rename',name,input.value);renderGroups()})),remove=button('Grubu sil',()=>safe(()=>{if(confirm(name+' grubu silinsin mi? Kişiler silinmez.')){api().editGroup('delete',name,'');renderGroups()}}));rename.dataset.groupRename=name;remove.dataset.groupRemove=name;a.append(el('strong',name+' · '+all.filter(c=>c.personGroup===name).length+' kişi'),input);row.append(rename,remove);a.append(row);list.append(a)}if(!list.children.length)list.append(el('p','Henüz grup yok.','muted'))}
+$('groupTab').onclick=()=>safe(()=>{peopleTab('groupTab');formStatus('');renderGroups()});$('addPeopleGroup').onclick=()=>safe(()=>{api().editGroup('create','',$('newGroupName').value);$('newGroupName').value='';renderGroups()});
+$('peopleTransfer').onclick=()=>safe(()=>openTransfer(false));$('editA').onclick=()=>switchPerson('A');$('editB').onclick=()=>switchPerson('B');$('swapPeople').onclick=()=>safe(()=>{activeSlot();if(!slots.A||!slots.B)return;[slots.A,slots.B]=[slots.B,slots.A];api().loadSnapshot(slots[selected]);renderPeople();refreshChart()});
+let animDrag=null,animFrame=0,animValue=0,animIgnoreUntil=0;
+const studioBody=$('studioYBody');
+function animApply(value){const input=nativeDoc().getElementById('scrub');if(!input||currentPage!==61)return;const k=Math.max(-180,Math.min(180,value));if(+input.value===k)return;input.value=k;input.dispatchEvent(new frame.contentWindow.Event('input',{bubbles:true}));renderStudio()}
+studioBody.addEventListener('pointerdown',e=>{if(currentPage!==61||!e.isPrimary||e.button!==0)return;const pic=e.target.closest('.stackImg'),range=nativeDoc().getElementById('scrub');if(!pic||!range)return;animDrag={id:e.pointerId,x:e.clientX,y:e.clientY,k:+range.value,step:Math.max(8,Math.min(16,pic.clientWidth/30)),active:false};studioBody.setPointerCapture(e.pointerId)});
+studioBody.addEventListener('pointermove',e=>{if(!animDrag||animDrag.id!==e.pointerId)return;const dx=e.clientX-animDrag.x,dy=e.clientY-animDrag.y;if(!animDrag.active){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)*1.3){animDrag=null;if(studioBody.hasPointerCapture(e.pointerId))studioBody.releasePointerCapture(e.pointerId);return}if(Math.abs(dx)<5||Math.abs(dx)<Math.abs(dy))return;animDrag.active=true;}e.preventDefault();animValue=animDrag.k+Math.round(dx/animDrag.step);if(!animFrame)animFrame=requestAnimationFrame(()=>{animFrame=0;animApply(animValue)})});
+function endAnimationDrag(e){if(animDrag?.id!==e.pointerId)return;if(animDrag.active){if(animFrame){cancelAnimationFrame(animFrame);animFrame=0}animApply(animValue);animIgnoreUntil=Date.now()+400}animDrag=null;if(studioBody.hasPointerCapture(e.pointerId))studioBody.releasePointerCapture(e.pointerId)}
+studioBody.addEventListener('pointerup',endAnimationDrag);studioBody.addEventListener('pointercancel',endAnimationDrag);
+studioBody.addEventListener('click',e=>{if(Date.now()<animIgnoreUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
+function syncNative(){if(!apiReady||updating)return;updating=true;try{refreshChart();syncModal();if($('moduleStudio').open){const screen=api().screen();if(currentPage>0&&!relationshipPending&&!screen.studio){closeStudio();home();activeSlot();return}renderStudio();}if(!$('personEditor').open&&!$('moduleStudio').open&&!currentSettings)renderAnalysis()}catch(e){console.error(e)}finally{updating=false}}
+let attempts=0;
+const timer=setInterval(()=>{try{if(!api()?.ready()){if(++attempts===240){clearInterval(timer);$('engineStatus').textContent='Hesaplama motoru başlatılamadı. Sayfayı yeniden yükleyin.'}return}clearInterval(timer);apiReady=true;activeSlot();refreshChart();renderAnalysis();let pending=false;frameObserver=new frame.contentWindow.MutationObserver(ms=>{if(pending)return;pending=true;setTimeout(()=>{pending=false;syncNative()},60)});['wheel','modal','minorCard','studio','detail','r40Main'].forEach(id=>{const node=nativeDoc().getElementById(id);if(node)frameObserver.observe(node,{childList:true,subtree:true,attributes:true,characterData:true})});document.documentElement.dataset.engine='ready'}catch(e){console.error(e)}},250);

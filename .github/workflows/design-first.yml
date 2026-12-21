@@ -1,0 +1,121 @@
+name: DL-06C design-first staging
+concurrency:
+  group: dl06c-stage-${{ github.ref }}
+  cancel-in-progress: true
+on:
+  push:
+    branches: [design-first-integration]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish tested design to GitHub Pages'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify and build original runtime with new primary UI
+        run: |
+          python design-first/scripts/build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check design-first/src/design.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check design-first/src/engine-bridge.js
+      - name: Mobile Chrome native bridge acceptance
+        run: |
+          npm install --no-save playwright
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node design-first/scripts/smoke.cjs
+      - name: Offline PWA and atomic release update
+        run: node design-first/scripts/offline.cjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: AstroNovaPro-DL06C-design-first-stage6
+          path: |
+            design-preview/
+            design-preview-mobile.png
+            design-preview-offline.png
+  webkit:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and install WebKit
+        run: |
+          python design-first/scripts/build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm install --no-save playwright
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx playwright install webkit
+      - name: Mobile WebKit offline acceptance
+        run: node design-first/scripts/offline.cjs --webkit
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: AstroNovaPro-DL06C-stage6-webkit
+          path: design-preview-webkit.png
+  menu-audit:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and install test runner
+        run: |
+          python design-first/scripts/build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm install --no-save playwright
+      - name: All 99 approved menu entries
+        run: node design-first/scripts/audit.cjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: AstroNovaPro-DL06C-stage6-menu-audit
+          path: design-preview-menu-audit.json
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'
+    needs: [validate, webkit, menu-audit]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python design-first/scripts/build.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: design-preview
+      - name: Deploy tested release
+        id: deployment
+        uses: actions/deploy-pages@v4
