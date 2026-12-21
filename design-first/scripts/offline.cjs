@@ -5,12 +5,13 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const originalSW=fs.readFileSync(path.join(root,'sw.js'),'utf8'),release=/const RELEASE = '([^']+)'/.exec(originalSW)[1];
 let version=release,networkRequests=0,legacyRelease=false;
 const requestLog=[];
-let serverOffline=false;
+let serverOffline=false,brokenRelease=false;
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith(prefix)){res.writeHead(404).end();return}
  if(serverOffline){req.socket.destroy();return}
  networkRequests++;requestLog.push({path:url.pathname,method:req.method,agent:req.headers['user-agent'],destination:req.headers['sec-fetch-dest']});const rel=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html',base=legacyRelease?path.resolve('www'):root,f=path.resolve(base,rel);
  if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}
+ if(brokenRelease&&rel==='runtime.html'){res.writeHead(503).end();return}
  res.setHeader('Content-Type',mime[path.extname(f)]||'application/octet-stream');res.setHeader('Cache-Control','no-store');
  if(version!==release&&['sw.js','pwa.js'].includes(rel)){res.end(fs.readFileSync(f,'utf8').replaceAll(release,version));return}
  if(version!==release&&rel==='index.html'){res.end(fs.readFileSync(f,'utf8').replace('</head>','<meta name="test-update" content="v2"></head>'));return}
@@ -185,6 +186,32 @@ const server=http.createServer((req,res)=>{
   // Stage 7 migration readiness: a new release waits while existing sessions
   // use the previous cache, then activates after every window is closed.
   if(!webKit){
+   // Stage 7.6: reject an incomplete release, preserve archive, then recover.
+   const archiveBefore=await page.evaluate(()=>JSON.parse(localStorage.anCases));
+   serverOffline=false;await context.setOffline(false);
+   version='33333333333333333333';brokenRelease=true;
+   const failed=await page.evaluate(async()=>{
+    const reg=await navigator.serviceWorker.getRegistration();
+    const outcome=new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>reject(Error('No failed worker installation observed')),60000);
+     reg.addEventListener('updatefound',()=>{
+      const worker=reg.installing;
+      const check=()=>{if(worker.state==='redundant'||worker.state==='installed'){clearTimeout(timer);resolve(worker.state)}};
+      worker.addEventListener('statechange',check);check();
+     },{once:true});
+    });
+    await reg.update();return outcome;
+   });
+   assert.equal(failed,'redundant','incomplete release must not install');
+   assert.equal(await page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting),false);
+   assert.equal(await page.locator('meta[name=test-update]').count(),0);
+   await page.close();serverOffline=true;await context.setOffline(true);
+   page=await context.newPage();attach(page);await page.goto(url,{waitUntil:'domcontentloaded'});await ready(page);
+   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.anCases)),archiveBefore);
+   assert.equal(await page.locator('meta[name=test-update]').count(),0);
+   assert.ok(await native().locator('#wheel svg').count());
+   console.log('PASS incomplete release rejected; previous release and entire archive survive offline restart');
+   brokenRelease=false;
    serverOffline=false;await context.setOffline(false);version='22222222222222222222';
    await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update()});
    await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,null,{timeout:90000});
@@ -193,6 +220,7 @@ const server=http.createServer((req,res)=>{
    await page.close();await new Promise(r=>setTimeout(r,1500));serverOffline=true;await context.setOffline(true);
    page=await context.newPage();attach(page);await page.goto(url,{waitUntil:'domcontentloaded'});await ready(page);assert.equal(await page.locator('meta[name=test-update]').count(),1);
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.anCases).filter(r=>!r.studio).length),2);
+   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.anCases)),archiveBefore);
    console.log('PASS atomic PWA update after closing sessions; records preserved and new release opens offline');
   }
   assert.deepEqual(errors,[],'uncaught JS errors');
