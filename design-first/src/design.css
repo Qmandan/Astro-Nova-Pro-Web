@@ -212,3 +212,5 @@ main[hidden],section[hidden],form[hidden]{display:none!important}
 .relocationResults{display:grid;gap:4px;max-height:156px;overflow:auto}
 .relocationResults:empty{display:none}
 .relocationResults button{text-align:left;white-space:normal}
+
+.personCard{display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--line)}.personCard p{margin:0}.personNote{white-space:pre-wrap;overflow-wrap:anywhere}.personCard .person-actions{display:flex;flex-wrap:wrap;gap:6px}.personCard .person-actions button{flex:1 1 auto;font-size:12px;min-height:36px}.personCard input{width:100%}#detailContent{display:grid;gap:10px}#detailContent label{display:grid;gap:5px}#detailContent input,#detailContent select{max-width:100%}
