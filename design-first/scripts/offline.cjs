@@ -18,6 +18,36 @@ const server=http.createServer((req,res)=>{
  const browser=await (webKit?webkit:chromium).launch(webKit?{headless:true}:{channel:'chrome',headless:true});
  const url='http://127.0.0.1:'+server.address().port+prefix;
  try{
+  // Stage 7.1: actual original application saves a record on the same origin
+  // before the approved shell is loaded. This isolates storage migration
+  // from legacy service-worker replacement (covered separately).
+  const migration=await browser.newContext({viewport:{width:430,height:932},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  try {
+   await migration.route(url+'index.html',route=>route.fulfill({contentType:'text/html; charset=utf-8',path:path.resolve('www/index.html')}));
+   await migration.route(url+'pwa.js',route=>route.fulfill({contentType:'text/javascript',body:''}));
+   const legacy=await migration.newPage();
+   await legacy.goto(url+'index.html',{waitUntil:'domcontentloaded'});
+   await legacy.locator('#wheel svg').waitFor({state:'attached',timeout:120000});
+   await legacy.locator('#save').evaluate(el=>el.click());
+   await legacy.locator('#ok').waitFor({state:'attached'});
+   await legacy.locator('#ok').evaluate(el=>{el.parentElement.querySelector('input').value='Eski sürüm geçiş kaydı';el.click()});
+   const before=await legacy.evaluate(()=>JSON.parse(localStorage.anCases||'[]'));
+   assert.ok(before.some(r=>r.name==='Eski sürüm geçiş kaydı'),'original save failed');
+   await legacy.close();
+   await migration.unroute(url+'index.html');
+   await migration.unroute(url+'pwa.js');
+   const upgraded=await migration.newPage();
+   await upgraded.goto(url+'index.html',{waitUntil:'domcontentloaded'});
+   await upgraded.locator('html[data-engine=ready]').waitFor({timeout:120000});
+   const after=await upgraded.evaluate(()=>JSON.parse(localStorage.anCases||'[]'));
+   assert.deepEqual(after,before,'original records changed during initial shell load');
+   await upgraded.locator('#personInfoOpen').click();
+   await upgraded.locator('.personCard').filter({hasText:'Eski sürüm geçiş kaydı'}).getByRole('button',{name:'A · Haritayı Aç',exact:true}).click();
+   const opened=await upgraded.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.state());
+   assert.equal(opened.name,'Eski sürüm geçiş kaydı');
+   assert.equal(opened.p.date,before.find(r=>r.name===opened.name).p.date);
+   console.log('PASS original application record survives initial shell migration and opens');
+  } finally {await migration.close()}
   const context=await browser.newContext({viewport:{width:430,height:932},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   const errors=[];const attach=p=>{p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());p.setDefaultTimeout(60000)};
   let page=await context.newPage();attach(page);
