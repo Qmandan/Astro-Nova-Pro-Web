@@ -199,3 +199,16 @@ main[hidden],section[hidden],form[hidden]{display:none!important}
 #studioYTools select{max-width:100%;min-width:0}
 #studioYTools .workForm button:disabled{opacity:.5;cursor:not-allowed}
 #studioYBody .partner17[hidden]{display:none!important}
+
+/* Stage 4: one native result section per approved menu card. */
+#studioYBody [hidden],#studioYTools [hidden]{display:none!important}
+#studioYBody .medCaution{margin:0 0 12px;padding:9px;border:1px solid var(--line);border-radius:8px;line-height:1.4}
+#studioYBody [data-med-panel]{margin-top:0!important;min-width:0}
+#studioYBody [data-med-panel] input[type=search]{width:100%;max-width:100%}
+#studioYBody .elementWeights{margin-top:12px}
+#studioYBody #native-ui-elementF [data-result] svg{height:auto}
+#studioYBody #native-ui-r33Map,#studioYBody #native-ui-r33ParanMap{width:100%;height:auto}
+.relocationForm .wideField,.relocationResults{grid-column:1/-1}
+.relocationResults{display:grid;gap:4px;max-height:156px;overflow:auto}
+.relocationResults:empty{display:none}
+.relocationResults button{text-align:left;white-space:normal}
