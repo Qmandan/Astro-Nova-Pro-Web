@@ -187,7 +187,7 @@ for(const id of ['studioYBody','detailContent','analysisRows','settingsRows','pe
 function syncModal(){const doc=nativeDoc(),m=doc.getElementById('modal'),minor=doc.getElementById('minorCard');const active=minor.open?minor:m.open?m:null;if(active){$('detail').dataset.nativeModal='1';$('detailTitle').textContent=active.querySelector('h3,h2')?.textContent||'Bilgi';mirror(active,$('detailContent'));const mirrored=$('detailContent').querySelector('dialog');if(mirrored){mirrored.removeAttribute('id');mirrored.setAttribute('open','');mirrored.style.cssText='position:static;display:block;width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent;color:inherit;max-height:none';}if(!$('detail').open)$('detail').showModal();}else if($('detail').open&&$('detail').dataset.nativeModal){delete $('detail').dataset.nativeModal;$('detail').close()}}
 $('closeDetail').onclick=()=>{if(apiReady)api().closeModal();$('detail').close();if(apiReady&&$('personEditor').open)renderPeople()};
 $('detail').addEventListener('cancel',()=>apiReady&&api().closeModal());
-function closeStudio(){if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
+function closeStudio(){const tech=$('analysisRows').querySelector('.technicalMenu');if(tech)tech.dataset.revision='';if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
 $('studioYBack').onclick=()=>{closeStudio();showCatalog(exactGroup)};$('studioYChart').onclick=()=>{closeStudio();api().choose(0);home()};$('moduleStudio').addEventListener('cancel',closeStudio);
 const timedPages=new Set([17,18,19,20,21,22,23,24,25,26,30,38,39,42,43,44,47,48,49,50,51,52,54,55,56,57,58,61,62,63,64,65,66,67,69,71,72]);
 const uranianFocus={'Orta Noktalar':'uFocusTree','Gezegen Resimleri':'pictures','Asteroitler':'uAstPick','Hipotetik Gezegenler':'hypothetical','Katmanlar':'dialView','Uranyen Kesin Temaslar':'exact'};
@@ -413,18 +413,54 @@ $('settingsSearch').oninput=drawSettings;$('indicatorOptions').onclick=()=>openI
 async function fullscreen(){const w=$('workspace'),active=w.classList.contains('anp-fullscreen');if(active){if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});document.body.classList.remove('anp-fullscreen-fallback');w.classList.remove('anp-fullscreen');$('viewOptions').textContent='Harita Görünümü';home();return}closeInline();w.classList.add('anp-fullscreen');document.body.classList.add('anp-fullscreen-fallback');$('viewOptions').textContent='Ana Ekrana Dön';try{await w.requestFullscreen?.()}catch{}}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('workspace').classList.contains('anp-fullscreen')){document.body.classList.remove('anp-fullscreen-fallback');$('workspace').classList.remove('anp-fullscreen');$('viewOptions').textContent='Harita Görünümü'}});
 // Actual native results instead of prototype positions.
+const technicalMenus=[
+ ['Astronomik koordinatlar','coordinates'],['Gezegen hızları','speeds'],['Ev koordinatları','houses'],
+ ['Açı matrisi',59],['Açısal uzaklıklar','distances'],['Paralel ve kontraparalel',10],['Deklinasyon dışı',4],
+ ['Antisya ve kontra-antisya',3],['Temel asaletler','dignities'],['Element ve nitelik puanları',11],
+ ['Almuten Figuris puanları',13],['Nokta Almuten’i',14],['Karşılıklı ağırlama',15],['Kura noktaları dereceleri',6],['Orta noktalar','midpoints']
+];
+function technicalTable(panel,key,title){
+ const data=api().technicalData(key),scroll=el('div',null,'technicalTableScroll'),table=el('table',null,key==='coordinates'?'numericPositions':'technicalValues');
+ scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',title+' tablosu');table.dataset.kind=key;
+ const head=el('thead'),hr=el('tr');for(const v of data.headers){const th=el('th',v);th.scope='col';hr.append(th)}head.append(hr);
+ const body=el('tbody');for(const values of data.rows){const row=el('tr');values.forEach((v,i)=>{const c=el(i===0?'th':'td',v);if(i===0)c.scope='row';row.append(c)});body.append(row)}
+ table.append(head,body);scroll.append(table);panel.replaceChildren();if(data.note)panel.append(el('p',data.note,'technicalNote'));panel.append(scroll);
+}
+function closeTechnical(menu){
+ for(const b of menu.querySelectorAll('[aria-expanded=true]')){
+  b.setAttribute('aria-expanded','false');b.querySelector('.technicalChevron').textContent='›';
+  const panel=document.getElementById(b.getAttribute('aria-controls'));panel.hidden=true;panel.replaceChildren();
+ }
+}
+function renderTechnical(d){
+ const s=api().state(),revision=JSON.stringify([s.name,s.p]);
+ let menu=d.querySelector('.technicalMenu');
+ if(menu){
+  if(menu.dataset.revision===revision)return;
+  menu.dataset.revision=revision;d.querySelector('.technicalContext').textContent=['Natal',s.p.engine,s.p.z,s.p.date,s.p.time,'UTC'+s.p.zone].join(' · ');
+  const b=menu.querySelector('[aria-expanded=true]');if(b)technicalTable(document.getElementById(b.getAttribute('aria-controls')),b.dataset.technical,b.dataset.title);
+  return;
+ }
+ d.replaceChildren(el('p',['Natal',s.p.engine,s.p.z,s.p.date,s.p.time,'UTC'+s.p.zone].join(' · '),'technicalContext'));
+ menu=el('div',null,'technicalMenu');menu.dataset.revision=revision;menu.setAttribute('aria-label','Teknik tablolar');d.append(menu);
+ for(const [title,key] of technicalMenus){
+  const inline=typeof key==='string',card=el('div',null,'technicalCard');
+  const b=button(null,()=>safe(()=>{
+   const wasOpen=b.getAttribute('aria-expanded')==='true';closeTechnical(menu);
+   if(!inline){openNativePage(key,title);return}
+   if(wasOpen){b.scrollIntoView({block:'nearest',inline:'nearest'});return}
+   const panel=document.getElementById('technical-'+key);technicalTable(panel,key,title);panel.hidden=false;b.setAttribute('aria-expanded','true');chevron.textContent='⌄';b.scrollIntoView({block:'nearest',inline:'nearest'});
+  }),'technicalTitle');b.dataset.technical=String(key);b.dataset.title=title;
+  const mark=el('span','☷','technicalIcon'),chevron=el('span','›','technicalChevron');mark.setAttribute('aria-hidden','true');chevron.setAttribute('aria-hidden','true');
+  b.append(mark,el('span',title),chevron);card.append(b);
+  if(inline){b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','technical-'+key);const panel=el('div',null,'technicalPanel');panel.id='technical-'+key;panel.hidden=true;card.append(panel)}
+  menu.append(card);
+ }
+}
 const tabs=['Konumlar','Açılar','Evler','Açı Kalıpları','Harita Şekli','Tablolar'];for(const t of tabs){const b=button(t,()=>safe(()=>{analysis=t;renderAnalysis()}));$('analysisTabs').append(b)}
 function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');[...$('analysisTabs').children].forEach(x=>x.classList.toggle('active',x.textContent===analysis));
- // Native wheel/studio mutations also call renderAnalysis. Keep the numerical
- // rows mounted so a queued refresh cannot interrupt scrolling or reset folds.
- if(analysis==='Tablolar'){
-  const existing=d.querySelector('.numericPositions'),data=api().chartData();
-  const rows=existing?[...existing.tBodies[0].rows]:[];
-  if(existing&&rows.length===data.length){
-   for(const [i,p] of data.entries()){const [label,value]=rows[i].cells,text=p.glyph+' '+p.name;if(label.textContent!==text)label.textContent=text;if(value.dataset.position!==p.position){value.innerHTML=p.position;value.dataset.position=p.position}}
-   return;
-  }
- }
+ // Keep technical rows and folds mounted during unchanged native observer refreshes.
+ if(analysis==='Tablolar'){renderTechnical(d);return}
  if(!['Açı Kalıpları','Harita Şekli'].includes(analysis)||!d.querySelector('.r40Body'))d.replaceChildren();
  if(analysis==='Konumlar'&&api().rings()){mirror(nativeDoc().getElementById('positions'),d);return}
  if(analysis==='Konumlar'){const g=nativeDoc().getElementById('groups');if(g.children[0]&&!g.children[0].classList.contains('on'))g.children[0].click();for(const p of api().chartData()){const row=el('div',null,'resultRow'),pos=el('span');pos.append(document.createTextNode(p.glyph+' '+p.name+' · '));const val=el('span');val.innerHTML=p.position;pos.append(val);const info=button('ⓘ',()=>showPointInfo(p.index));info.setAttribute('aria-label',p.name+' bilgisi');const c=el('input');c.type='checkbox';c.checked=p.checked;c.onchange=()=>{api().layer('hide'+p.index,c.checked);refreshChart()};row.append(pos,info,c);d.append(row)}}
@@ -435,15 +471,6 @@ function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');[...$('a
  refreshChart();
  }
  else if(analysis==='Açılar'){d.append(button('Açı matrisi',()=>safe(()=>openNativePage(59,'Açı matrisi'))),button('Paralel ve kontraparalel',()=>safe(()=>openNativePage(10,'Paralel açılar'))))}
- else {
- const table=el('table',null,'numericPositions'),head=el('thead'),hr=el('tr');for(const title of ['Gezegen','Konum'])hr.append(el('th',title));head.append(hr);table.append(head);const body=el('tbody');for(const p of api().chartData()){const row=el('tr'),value=el('td');value.innerHTML=p.position;value.dataset.position=p.position;row.append(el('td',p.glyph+' '+p.name),value);body.append(row)}table.append(body);d.append(table);
- for(const [title,items] of [
- ['Açılar ve deklinasyon',[['Açı matrisi',59],['Paralel ve kontraparalel',10]]],
- ['Elementler ve nitelikler',[['Element ve nitelik puanları',11]]],
- ['Geleneksel hesaplamalar',[['Almuten Figuris puanları',13],['Nokta Almuten’i',14],['Karşılıklı ağırlama',15],['Kura noktaları dereceleri',6]]]
- ]){const section=el('details',null,'numericGroup');section.open=true;section.append(el('summary',title));const links=el('div',null,'numericLinks');for(const [n,id] of items)links.append(button(n,()=>safe(()=>openNativePage(id,n))));section.append(links);d.append(section)}
-
- }
 }
 function openNativePage(i,title){currentPage=i;currentModule=title;api().openPage(i);$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();$('moduleStudio').showModal()}
 // Person archive: native records plus stable IDs, groups and notes.

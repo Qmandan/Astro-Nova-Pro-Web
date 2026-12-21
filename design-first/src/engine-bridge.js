@@ -185,6 +185,42 @@
     exportChart:()=> $("svgExport").click(),
     inspect:i=>inspectPoint(i),
     chartData:()=>{requireReady();const a=active();return names.slice(0,11).map((name,i)=>({name,glyph:glyph[i],index:i,position:a[i]?pos(a[i][0]):"—",checked:!layerKeys.includes("hide"+i)}));},
+    // Read only the original natal chart and checked ephemeris service. No parallel ephemeris or fallback engine.
+    technicalData:kind=>{
+      requireReady();
+      const a=chartDisplayTimeFilter(charts[0][E2],p.birthTimeStatus),J=dates[0],valid=Number.isFinite;
+      const x=i=>a[i]?.[0],label=i=>(glyph[i]?glyph[i]+" ":"")+names[i];
+      const degrees=v=>valid(v)?v.toFixed(6)+"°":"Eksik",speed=v=>valid(v)?v.toFixed(8)+"°/gün":"Eksik";
+      const result=(headers,rows,note="")=>({headers,rows,note:[chartTimeNotice(p.birthTimeStatus),note].filter(Boolean).join(" ").trim()});
+      if(kind==="coordinates"){
+        return result(["Gösterge","Burç","Zodyak boylamı","Tropikal boylam","Ekliptik enlem","Sağ açıklık (°)","Deklinasyon"],range(11).map(i=>{
+          let ecl=null,eq=null;
+          if(valid(x(i))){try{ecl=at(J,i);}catch{}try{eq=at(J,i,2048);}catch{}}
+          return [label(i),valid(x(i))?signNames[sign(x(i))]:"Eksik",degrees(x(i)),degrees(ecl?.[0]),degrees(ecl?.[1]),degrees(eq?.[0]),degrees(eq?.[1])];
+        }),"Zodyak boylamı seçili zodyağa göredir. Fiziksel ekliptik ve ekvatoryal koordinatlar tropikaldir. Sağ açıklık derece olarak verilir; eksik veri başka motorla tamamlanmaz.");
+      }
+      if(kind==="speeds")return result(["Gösterge","Boylam hızı","Yön"],range(11).map(i=>{const v=valid(x(i))?a[i]?.[1]:null;return [label(i),speed(v),!valid(v)?"Eksik":v<0?"Retrograd":v>0?"İleri":"Sıfır hız"];}),"Seçili zodyaktaki anlık günlük boylam hareketi. Kesin durağanlık zamanı için ayrı Durağanlıklar taramasını kullanın.");
+      if(kind==="houses")return result(["Nokta","Zodyak boylamı","Burç"],range(14,17).map(i=>[names[i],degrees(x(i)),valid(x(i))?signNames[sign(x(i))]:"Eksik"]),"Ev sistemi: "+p.h+". Doğum saati bilinmiyorsa ev ve eksenler eksik gösterilir.");
+      if(kind==="distances"||kind==="midpoints"){
+        const rows=[];
+        for(let i=0;i<11;i++)for(let k=i+1;k<11;k++){
+          const v=x(i),w=x(k),ok=valid(v)&&valid(w);
+          if(kind==="distances")rows.push([label(i),label(k),degrees(ok?Math.abs(diff(v,w)):null)]);
+          else{const m=ok?shortArcMidpoint(v,w):null;rows.push([label(i),label(k),degrees(m),degrees(valid(m)?mod2(m+180):null)]);}
+        }
+        return kind==="distances"?result(["Gösterge A","Gösterge B","Kısa yay uzaklığı"],rows,"Orb filtresi uygulanmaz; 0–180° arasında tüm çiftler."):result(["Gösterge A","Gösterge B","Kısa yay orta noktası","Karşıt nokta"],rows,"Tam karşıtlıkta tekil kısa yay orta noktası bulunmaz; belirsiz değerler eksik olarak işaretlenir.");
+      }
+      if(kind==="dignities"){
+        let sect=null;if(birthTimeStatus(p.birthTimeStatus)!=="Bilinmiyor")try{sect=lotSect(J,E2,+p.lon,+p.lat);}catch{}if(sect!==0&&sect!==1)sect=null;
+        const model=[0,1,2,3].includes(cfg.tripMode)?cfg.tripMode:0;
+        const modelNames=["Dorotheus · sekt ana yöneticisi","Dorotheus · üç yönetici","Ptolemaios · ana yönetici","Ptolemaios · su: Mars + sekt ortağı"];
+        return result(["Gezegen","Yönetici","Yücelim","Üçlü","Sınır","Yüz"],range(7).map(i=>{
+          const d=sect===null||!valid(x(i))?null:classicalDignities(x(i),sect,model);
+          return [label(i),...(d?d.map(ks=>ks.map(k=>names[k]).join(" / ")||"—"):Array(5).fill("Eksik"))];
+        }),sect===null?"Gündüz/gece belirlenemedi; asaletler hesaplanmadı.":(sect===1?"Gündüz":"Gece")+" haritası · "+modelNames[model]+". Mısır sınırları ve Kalde yüzleri. Hücreler gezegen konumunun asalet yöneticilerini gösterir.");
+      }
+      throw Error("Bilinmeyen teknik tablo.");
+    },
     snapshot:()=>{requireReady();return currentSnap();},
     loadSnapshot:s=>{requireReady();restore({...clone(s),studio:null,mode:0,group:0,tab:0},true);activePersonId=s.personId||null;},
     list:()=>{ensurePeopleIds();return cases.map((c,i)=>({index:i,personId:c.personId,name:c.name,p:clone(c.p),at:c.at,studio:!!c.studio,personGroup:c.personGroup||"",notes:c.notes||"",atlasTimeZone:c.atlasTimeZone||"",timeAccuracy:c.timeAccuracy})).filter(c=>!c.studio)},

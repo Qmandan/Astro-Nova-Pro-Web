@@ -182,7 +182,35 @@ const server=http.createServer((req,res)=>{
   await enter('Haritalar','Natal Harita');assert.equal((await state()).mode,0);
   assert.ok(await page.locator('#personInfoDetails').isVisible());
   await page.locator('#analysisTabs').getByRole('button',{name:'Tablolar',exact:true}).click();
-  assert.equal(await page.locator('.numericPositions tbody tr').count(),11);
+  assert.equal(await page.locator('.technicalTitle').count(),15);
+  assert.equal(await page.locator('.technicalPanel:not([hidden])').count(),0);
+  const showTable=async(key,count)=>{
+   await page.locator('[data-technical="'+key+'"]').click();
+   const table=page.locator('table[data-kind="'+key+'"]');
+   assert.equal(await table.locator('tbody tr').count(),count,key);
+   assert.equal(await page.locator('.technicalPanel:not([hidden])').count(),1,key);
+   const shown=await table.locator('tbody tr').evaluateAll(rows=>rows.map(r=>[...r.cells].map(c=>c.textContent)));
+   const nativeRows=await page.evaluate(k=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.technicalData(k).rows,key);
+   assert.deepEqual(shown,nativeRows,key);
+   return shown;
+  };
+  const coords=await showTable('coordinates',11);
+  assert.ok(coords[0].slice(2).every(v=>Number.isFinite(parseFloat(v))),JSON.stringify(coords[0]));
+  const speeds=await showTable('speeds',11);
+  assert.ok(parseFloat(speeds[0][1])>0&&speeds[0][2]==='İleri',JSON.stringify(speeds[0]));
+  const houseRows=await showTable('houses',14);
+  assert.ok(houseRows[0][0].includes('Ev')&&Number.isFinite(parseFloat(houseRows[0][1])));
+  const distances=await showTable('distances',55),dignities=await showTable('dignities',7),midpoints=await showTable('midpoints',55);
+  assert.equal(dignities[0].length,6);
+  const wrap=x=>((x%360)+360)%360;
+  const sun=parseFloat(coords[0][2]),moon=parseFloat(coords[1][2]),delta=wrap(moon-sun+180)-180;
+  assert.ok(Math.abs(parseFloat(distances[0][2])-Math.abs(delta))<0.000002);
+  assert.ok(Math.abs(wrap(parseFloat(midpoints[0][2])-wrap(sun+delta/2)+180)-180)<0.000002);
+  assert.ok(Math.abs(Math.abs(wrap(parseFloat(midpoints[0][3])-parseFloat(midpoints[0][2])+180)-180)-180)<0.000002);
+  await page.locator('[data-technical="midpoints"]').click();
+  assert.equal(await page.locator('.technicalPanel:not([hidden])').count(),0);
+  assert.equal(networkRequests,requestsBefore,'technical tables reached network');
+  console.log('PASS six native technical tables, numeric consistency, isolated folds and offline operation');
   await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
   const wheel=page.locator('#workspace .chart svg'),frame=page.locator('#workspace .chart');const originalWidth=(await wheel.boundingBox()).width,frameWidth=(await frame.boundingBox()).width;
   await page.locator('#zoomIn').click();
@@ -242,14 +270,13 @@ const server=http.createServer((req,res)=>{
   for(const dims of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932},{width:844,height:390}]){
    await page.setViewportSize(dims);
    await page.locator('#analysisTabs').getByRole('button',{name:'Tablolar',exact:true}).click();
-   const last=page.locator('.numericPositions tbody tr').last();
-   // The native mutation observer may refresh results during an actual scroll.
-   // Verify that unchanged results preserve the exact row and collapsed group.
+   await page.locator('[data-technical="coordinates"]').click();
+   const last=page.locator('.numericPositions tbody tr').last().locator('th');
+   // Native mutation refresh must preserve row identity and the expanded card.
    const stable=await page.evaluate(()=>{
-    const root=document.getElementById('analysisRows'),row=root.querySelector('.numericPositions tbody tr:last-child'),group=root.querySelector('.numericGroup');
-    group.open=false;renderAnalysis();syncNative();
-    const result=row.isConnected&&root.querySelector('.numericPositions tbody tr:last-child')===row&&group.isConnected&&!group.open;
-    group.open=true;return result;
+    const root=document.getElementById('analysisRows'),row=root.querySelector('.numericPositions tbody tr:last-child'),open=root.querySelector('[data-technical="coordinates"]'),closed=root.querySelector('[data-technical="speeds"]');
+    renderAnalysis();syncNative();
+    return row.isConnected&&root.querySelector('.numericPositions tbody tr:last-child')===row&&open.isConnected&&open.getAttribute('aria-expanded')==='true'&&closed.getAttribute('aria-expanded')==='false';
    });
    assert.ok(stable,'Numerical rows or menu folds replaced during native refresh');
    await last.scrollIntoViewIfNeeded();

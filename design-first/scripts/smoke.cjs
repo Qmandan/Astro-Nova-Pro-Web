@@ -553,7 +553,9 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.getByRole('button',{name:'Diğer haritalarda incele',exact:true}).click();
   assert.equal((await screen()).page,60);await leave();
   await page.locator('#analysisTabs').getByRole('button',{name:'Tablolar',exact:true}).click();
+  await page.locator('[data-technical="coordinates"]').click();
   assert.equal(await page.locator('.numericPositions tbody tr').count(),11);
+  assert.equal(await page.locator('.numericPositions thead th').count(),7);
   for(const [title,id] of [['Açı matrisi',59],['Paralel ve kontraparalel',10]]){await page.getByRole('button',{name:title,exact:true}).click();assert.equal((await screen()).page,id);assert.ok(await page.locator('#studioYBody table').count()>0);await leave()}
   await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
   console.log('PASS real native aspect matrix, isolated patterns/shapes, advanced charts and missing natal tables');
