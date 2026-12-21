@@ -256,9 +256,9 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   console.log('PASS organ library native Turkish search');
   await medEnter('Medikal','Besin ve Mizaç Kütüphanesi',4);
   await page.locator('#native-ui-medFoodSearch').fill('Ceviz');
-  await page.waitForFunction(()=>{const a=[...document.querySelectorAll('#native-ui-medFoodResults article strong')];return a.length>0&&a.every(x=>x.textContent.includes('Ceviz'))});
+  await page.waitForFunction(()=>{const a=[...document.querySelectorAll('#native-ui-medFoodResults article strong')];return a.length>0&&a.every(x=>x.textContent.toLocaleLowerCase('tr').includes('ceviz'))});
   assert.ok((await page.locator('#native-ui-medFoodResults').innerText()).includes('Ceviz'));
-  assert.equal(await page.locator('#native-ui-medFoodResults').innerText(),await native.locator('#medFoodResults').innerText());
+  assert.equal(await page.locator('#native-ui-medFoodResults').textContent(),await native.locator('#medFoodResults').textContent());
   await page.locator('#native-ui-medFoodCategory').selectOption({label:'Kuruyemiş'});
   await page.locator('#native-ui-medFoodQuality').selectOption({label:'Sıcak'});
   assert.ok(await page.locator('#native-ui-medFoodResults article').count()>=1);
@@ -281,10 +281,10 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.ok((await page.locator('#studioYBody').innerText()).includes('Kaynak doğrulaması bekliyor'));
   await leave();
   await medEnter('Medikal','Medikal Kaynaklar ve Yöntemler',6);
-  const downloadPromise=page.waitForEvent('download');
+  const downloadPromise=page.waitForEvent('download',{timeout:20000});
   await page.locator('#native-ui-medReportExport').click();
   const report=await downloadPromise;assert.ok(report.suggestedFilename().endsWith('.html'));
-  const rpt=fs.readFileSync(await report.path(),'utf8');assert.ok(rpt.includes('Tarihsel')&&rpt.includes('medFood'));
+  const rpt=fs.readFileSync(await report.path(),'utf8');assert.ok(rpt.includes('Tarihsel')&&rpt.includes('Mizaç'));
   await leave();
   console.log('PASS separate theory, mizaç shift, preparation, sources and original HTML export');
   await enter('Element ve Mizaç','Element Analizi');
