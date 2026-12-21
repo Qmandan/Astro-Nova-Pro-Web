@@ -20,11 +20,14 @@ jobs:
       - name: Verify and build original runtime with new primary UI
         run: |
           python design-first/scripts/build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check design-first/src/design.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check design-first/src/engine-bridge.js
       - name: Mobile Chrome native bridge acceptance
         run: |
           npm install --no-save playwright
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node design-first/scripts/smoke.cjs
       - uses: actions/upload-artifact@v4
         if: success()
