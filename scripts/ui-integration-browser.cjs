@@ -58,7 +58,8 @@ const server=http.createServer((req,res)=>{
   // Native record creation and switching through the new A/B UI.
   async function save(name){await page.locator('#save').click();await page.locator('#modal input').fill(name);await page.locator('#ok').click();await page.waitForFunction(()=>!document.querySelector('#modal').open);}
   await save('UI Faz 3 A');
-  await page.evaluate(()=>{const form=document.querySelector('#f'),date=form.elements.namedItem('date');date.value='2001-02-03';date.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit();});
+  await page.evaluate(()=>{const form=document.querySelector('#f'),date=form.elements.namedItem('date');date.value='03.02.2001';date.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit();});
+  await page.waitForFunction(()=>document.querySelector('#chartOwner').textContent.includes('03.02.2001'));
   await save('UI Faz 3 B');
   await page.locator('#dl06cPersonA').click();await page.locator('#dl06cPersonSearch').fill('UI Faz 3 A');await page.locator('#dl06cPersonSelect').selectOption({label:await page.locator('#dl06cPersonSelect option').nth(1).innerText()});await page.locator('#dl06cPersonApply').click();
   await page.waitForFunction(()=>document.querySelector('#chartOwner').textContent.includes('UI Faz 3 A'));
