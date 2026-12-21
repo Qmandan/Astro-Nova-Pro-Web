@@ -46,14 +46,28 @@ document.querySelectorAll('.mobile-nav [data-screen]').forEach(b=>b.onclick=()=>
 renderModules();
 // Native elements are mirrored only inside the approved design's content area.
 // The engine remains the authority: all input/click/change events run on the native node.
-const mirrorMap=new WeakMap();
-function mirror(root,dest){
+const mirrorMap=new WeakMap(),mirrorCache=new WeakMap();
+function mirror(root,dest,variant=''){
+ const markup=root.outerHTML,cached=mirrorCache.get(dest);
+ // Native form values change as properties, not necessarily as DOM attributes.
+ // Keep existing input nodes/focus when the native tree is still identical.
+ // Never reuse bindings if the engine has replaced any source nodes.
+ if(cached&&cached.root===root&&cached.markup===markup&&cached.variant===variant&&cached.wrapper.parentNode===dest&&cached.sources.every(n=>root.contains(n))){
+   for(const target of dest.querySelectorAll('input,select,textarea')){
+     const source=mirrorMap.get(target);if(!source||!root.contains(source)||source.type==='file')continue;
+     if(target.value!==source.value)target.value=source.value;
+     if('checked'in source&&target.checked!==source.checked)target.checked=source.checked;
+   }
+   return false;
+ }
  const copy=root.cloneNode(true), a=[root,...root.querySelectorAll('*')], b=[copy,...copy.querySelectorAll('*')]; const ids=new Map();
  for(let i=0;i<a.length;i++){const source=a[i],target=b[i];mirrorMap.set(target,source);if(target.id){ids.set(target.id,'native-ui-'+target.id);target.id=ids.get(target.id)}if(source instanceof frame.contentWindow.HTMLInputElement||source instanceof frame.contentWindow.HTMLSelectElement||source instanceof frame.contentWindow.HTMLTextAreaElement){if(source.type!=='file')target.value=source.value;if('checked'in source)target.checked=source.checked;target.removeAttribute('form')}if(source.tagName==='DETAILS')target.open=source.open;for(const v of [...target.attributes])if(v.name.startsWith('on'))target.removeAttribute(v.name);}
  for(const t of b){for(const attr of ['for','list','aria-controls','aria-labelledby'])if(ids.has(t.getAttribute(attr)))t.setAttribute(attr,ids.get(t.getAttribute(attr)));}
  const old=dest.querySelector(':focus'), oldId=old?.id, caret=old?.selectionStart, oldIndex=Array.from(dest.querySelectorAll('input,select,textarea,button')).indexOf(old); const wrap=el('div',null,'native-work');wrap.append(copy);dest.replaceChildren(wrap);
  for(const t of copy.querySelectorAll('table')){const sc=el('div',null,'native-table-scroll');sc.style.overflowX='auto';t.before(sc);sc.append(t)}
  const next=oldId?document.getElementById(oldId):oldIndex>=0?dest.querySelectorAll('input,select,textarea,button')[oldIndex]:null;if(next){next.focus({preventScroll:true});if(caret!=null)try{next.setSelectionRange(caret,caret)}catch{}}
+ mirrorCache.set(dest,{root,markup,variant,wrapper:wrap,sources:a});
+ return true;
 }
 function mirrorForms(e){
  const src=mirrorMap.get(e.target);if(!src)return;const win=frame.contentWindow;
@@ -83,7 +97,7 @@ function medProjection(){
  if(api().medicalPanel()!==medicalPanelIndex)api().openMedical(medicalPanelIndex);
  const root=out.querySelector('[data-med-panel="'+medicalPanelIndex+'"]');
  if(!root)return;
- const body=$('studioYBody');mirror(root,body);
+ const body=$('studioYBody');if(!mirror(root,body,currentModule))return;
  const panel=body.querySelector('[data-med-panel]');
  const notice=el('p','Tarihsel ve sembolik çalışma alanı. Sağlık durumu, tanı, tedavi, hastalık riski veya kişisel beslenme önerisi üretmez.','workNotice medCaution');
  panel.prepend(notice);
@@ -213,8 +227,8 @@ function renderStudio(){
  if(currentPage===75){medProjection();return}
  if(currentPage===-1&&stationPending){if(!$('studioYBody').textContent.includes('tarama çalışıyor'))$('studioYBody').replaceChildren(el('p','Başlangıç tarihini, süreyi ve tarama adımını seçin.','muted'));return}
  const out=nativeDoc().getElementById(currentPage===-1?'detail':'out');if(!out)return;
- mirror(out,$('studioYBody'));
- if(currentPage===11)projectElements();
+ const replaced=mirror(out,$('studioYBody'),currentModule+'|'+currentPage);
+ if(replaced&&currentPage===11)projectElements();
  if(currentPage===53){const old=$('studioYBody').querySelector('[data-text="rel"]')?.closest('.bar');if(old)old.hidden=true;}
  if(pairActive&&pairPages.has(currentPage))for(const panel of $('studioYBody').querySelectorAll('.partner17'))panel.hidden=true;
  if(firstStudioFocus){const t=firstStudioFocus;firstStudioFocus='';requestAnimationFrame(()=>jumpUranian(t));}
