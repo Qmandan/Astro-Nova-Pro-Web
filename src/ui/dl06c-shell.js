@@ -4,7 +4,7 @@ const dl06cP2Native = (key,label,english="") => ({key:"native:"+key,label,englis
 const dl06cP2Pages = (ids)=>ids.map(id=>dl06cP2Entry(id));
 const dl06cP2Catalog = [
  ["Kişiler",[dl06cP2Native("people","Kişi Kütüphanesi","People Saved Charts"),dl06cP2Native("sf","Solar Fire kişi içe aktar","SFcht import"),dl06cP2Entry(45,"Analiz Arşivi / Raporlar"),dl06cP2Entry(68),dl06cP2Native("history","Harita Geçmişi","History")]],
- ["Haritalar",[dl06cP2Native("mode-2","Çift Harita","Biwheel"),dl06cP2Native("mode-1","Transit","Transit"),dl06cP2Entry(24,"Sekonder Progresyon"),dl06cP2Entry(21,"Solar Return"),dl06cP2Entry(22,"Solar Arc"),dl06cP2Entry(23,"Lunar Return"),dl06cP2Native("mode-4","Üçlü Harita","Triwheel"),dl06cP2Entry(66,"Dörtlü Harita"),dl06cP2Entry(71),dl06cP2Entry(27),dl06cP2Entry(52),dl06cP2Entry(64),dl06cP2Entry(25),dl06cP2Entry(65),dl06cP2Entry(54),dl06cP2Entry(55),dl06cP2Entry(56)]],
+ ["Haritalar",[dl06cP2Native("mode-0","Doğum Haritası","Natal Chart"),dl06cP2Native("mode-2","Çift Harita","Biwheel"),dl06cP2Native("mode-1","Transit","Transit"),dl06cP2Entry(24,"Sekonder Progresyon"),dl06cP2Entry(21,"Solar Return"),dl06cP2Entry(22,"Solar Arc"),dl06cP2Entry(23,"Lunar Return"),dl06cP2Native("mode-4","Üçlü Harita","Triwheel"),dl06cP2Entry(66,"Dörtlü Harita"),dl06cP2Entry(71),dl06cP2Entry(27),dl06cP2Entry(52),dl06cP2Entry(64),dl06cP2Entry(25),dl06cP2Entry(65),dl06cP2Entry(54),dl06cP2Entry(55),dl06cP2Entry(56)]],
  ["Öngörüler",[dl06cP2Entry(19,"Kesin Temaslar · Transit–Transit"),dl06cP2Entry(20,"Kesin Temaslar · Transit–Natal"),...dl06cP2Pages([38,39,48,67,62,61,18,47,16])]],
  ["Rektifikasyon",dl06cP2Pages([63,69])],
  ["İlişkiler",dl06cP2Pages([26,50,51,37])],
@@ -48,12 +48,13 @@ function dl06cP2Activate(item){
  $("modal").classList.remove("dl06c-catalog");
  if(item.id){launchTools(item.id);return;}
  switch(item.key){
+ case "native:mode-0":
  case "native:mode-1":
  case "native:mode-2":
  case "native:mode-4":{
   if(!charts)return msg("Hesaplama motoru henüz hazır değil.");
   dl06cP2Home();
-  const index={"native:mode-1":1,"native:mode-2":3,"native:mode-4":4}[item.key];
+  const index={"native:mode-0":0,"native:mode-1":1,"native:mode-2":3,"native:mode-4":4}[item.key];
   const target=$("modes").children[index];
   if(!target)return msg("Harita modeli yüklenemedi.");
   target.click();return;
