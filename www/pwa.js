@@ -17,7 +17,7 @@
     });
     return navigator.serviceWorker.ready;
   }).then(async () => {
-    const cache=await caches.open('astro-nova-pwa-web-01');
+    const cache=await caches.open('astro-nova-pwa-web-02');
     if(await cache.match('./index.html')) { if(!status.textContent.startsWith('Yeni sürüm')) {show('Çevrimdışı dosyalar hazır');setTimeout(()=>{if(status.textContent==='Çevrimdışı dosyalar hazır')status.remove();},4000);} }
     else show('Çevrimdışı dosyalar henüz hazır değil.');
   }).catch(()=>show('Çevrimdışı kurulum başarısız. İnternet bağlantısını kontrol edin.'));
