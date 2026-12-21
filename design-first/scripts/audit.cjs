@@ -22,7 +22,7 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
    console.log('CHECK',group,'/',title);
    await enter(group,title);
    if(title==='Kişi Kütüphanesi')assert.ok(await person.isVisible());
-   else if(title==='Kişi İçe/Dışa Aktar'||group==='Ayarlar'){assert.ok(await detail.isVisible());assert.notEqual(await page.locator('#detailTitle').innerText(),'İşlem gerçekleştirilemedi');assert.ok((await page.locator('#detailContent').innerText()).length>10)}
+   else if(title==='Kişi İçe/Dışa Aktar'||group==='Ayarlar'){assert.ok(await detail.isVisible());assert.notEqual(await page.locator('#detailTitle').innerText(),'İşlem gerçekleştirilemedi');if(title==='Uygulama Görünümü'){assert.equal(await page.locator('#theme-light').count(),1);assert.equal(await page.locator('#theme-dark').count(),1)}else assert.ok((await page.locator('#detailContent').innerText()).length>10)}
    else if(['Çift Harita','Üçlü Harita','Transit'].includes(title)){assert.equal((await screen()).mode,{'Çift Harita':2,'Üçlü Harita':4,'Transit':1}[title]);assert.equal(await page.locator('#workspace .chart svg').count(),1)}
    else{
     assert.ok(await studio.isVisible(),title+' studio');assert.equal(await page.locator('#studioYTitle').innerText(),title);
