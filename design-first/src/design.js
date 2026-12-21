@@ -26,11 +26,12 @@ const touchDistance=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.to
 chart.addEventListener('touchstart',e=>{if(!apiReady)return;if(e.touches.length===2){e.preventDefault();drag=null;pinch={distance:touchDistance(e),zoom:api().chartZoom()};ignoreChartClick=Date.now()+500;}else if(e.touches.length===1&&api().chartZoom()>1){drag={x:e.touches[0].clientX,y:e.touches[0].clientY,px:panX,py:panY}}},{passive:false});
 chart.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();pinchValue=pinch.zoom*touchDistance(e)/Math.max(1,pinch.distance);ignoreChartClick=Date.now()+500;if(!pinchFrame)pinchFrame=requestAnimationFrame(()=>{pinchFrame=0;changeZoom(pinchValue)})}else if(drag&&e.touches.length===1){const dx=e.touches[0].clientX-drag.x,dy=e.touches[0].clientY-drag.y;if(Math.hypot(dx,dy)<4)return;e.preventDefault();panX=drag.px+dx;panY=drag.py+dy;applyPan();ignoreChartClick=Date.now()+500}},{passive:false});
 for(const type of ['touchend','touchcancel'])chart.addEventListener(type,e=>{if(e.touches.length<2)pinch=null;drag=null});
+function currentTransit(){const now=new Date(),state=api().state(),zone=state.zone||Intl.DateTimeFormat().resolvedOptions().timeZone;const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));const date=parts.day+'.'+parts.month+'.'+parts.year,time=parts.hour+':'+parts.minute+':'+parts.second;const local=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second),mins=Math.round((local-now.getTime())/60000),abs=Math.abs(mins),offset=(mins<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');return {date,time,offset}}
 function transitForm(onApplied){
  const state=api().state(),form=el('form',null,'workForm'), inputs={};
  for(const [key,title,value] of [['date','Hedef / transit tarihi',state.p.transit],['time','Saat',state.p.tt],['offset','UTC farkı',state.p.tz]]){const l=el('label',title),input=el('input');input.name=key;input.value=value;input.required=true;input.autocomplete='off';if(key==='date')input.placeholder='GG.AA.YYYY';if(key==='time')input.placeholder='SS:DD:SS';if(key==='offset')input.placeholder='+03:00';l.append(input);inputs[key]=input;form.append(l)}
  const notice=el('p',state.zone?'Saat dilimi: '+state.zone:'UTC farkını elle girin.','workNotice');notice.setAttribute('role','status');form.append(notice);
- const apply=el('button','Hesapla','workApply');apply.type='submit';form.append(apply);
+ const apply=el('button','Hesapla','workApply');apply.type='submit';form.append(apply);const nowButton=button('Şimdi',()=>{const n=currentTransit();for(const k of ['date','time','offset'])inputs[k].value=n[k];form.requestSubmit()});nowButton.type='button';form.append(nowButton);
  const offsetChoices=()=>{if(!state.zone)return;try{const a=api().offsets(inputs.date.value,inputs.time.value,state.zone);if(a.length===1)inputs.offset.value=a[0];notice.textContent=a.length===1?state.zone+' · UTC'+a[0]:a.length?'Çakışan saat · '+a.join(' veya '):'Atlanan yerel saat. Başka saat seçin.';apply.disabled=!a.length}catch{notice.textContent='Geçerli tarih ve saat girin.';apply.disabled=true;return}};
  inputs.date.onchange=inputs.time.onchange=offsetChoices;
  form.onsubmit=e=>{e.preventDefault();safe(()=>{if(currentPage===-1){api().closeStation();stationPending=true;}if(currentPage===-3||currentPage===-4){api().closeDetailScreen();contactPending=true;}api().transit({date:inputs.date.value,time:inputs.time.value,offset:inputs.offset.value});activeSlot();onApplied?.();refreshChart();renderAnalysis();})};
@@ -40,7 +41,7 @@ function renderChartControls(){
  const holder=$('chartWorkControls'),state=api().state(),r=api().rings();
  const key=JSON.stringify([state.mode,state.p.transit,state.p.tt,state.p.tz,state.zone,r]);
  if(key===lastChartControls)return;lastChartControls=key;holder.replaceChildren();holder.hidden=state.mode===0;if(holder.hidden)return;
- const dates=el('details');dates.id='chartTransitDetails';dates.append(el('summary','Transit tarihi · '+state.p.transit+' '+state.p.tt+' UTC'+state.p.tz),transitForm(()=>{lastChartControls='';renderChartControls()}));holder.append(dates);
+ const dates=el('details');dates.id='chartTransitDetails';dates.open=state.mode===1;dates.append(el('summary','Transit tarihi · '+state.p.transit+' '+state.p.tt+' UTC'+state.p.tz),transitForm(()=>{lastChartControls='';renderChartControls()}));holder.append(dates);
  if(state.mode===1){const row=el('div',null,'person-actions');for(const [id,title] of [[19,'Transit gökyüzü'],[20,'Transit ve natal']])row.append(button(title,()=>safe(()=>openNativePage(id,title))));holder.append(row)}
  if(r){const controls=el('div',null,'ringControls');r.order.forEach((j,i)=>{const l=el('label',i===0?'İç halka':i===r.order.length-1?'Dış halka':'Orta halka'),s=el('select');s.dataset.ringSlot=i;for(const [k,n] of r.options.entries()){const o=el('option',n);o.value=k;s.append(o)}s.value=j;s.onchange=()=>safe(()=>{api().setRing(i,s.value);activeSlot();refreshChart();renderAnalysis()});l.append(s);if(i)l.append(button('⇄ Halka değiştir',()=>safe(()=>{api().swapRing(i);activeSlot();refreshChart();renderAnalysis()})));controls.append(l)});holder.append(controls)}
 }
@@ -290,7 +291,7 @@ function openModule(title){
  if(title==='Orb Ayarları')return openOrbSettings();
  if(title==='Çift Harita'||title==='Üçlü Harita'){api().choose(title==='Çift Harita'?2:4);home();return}
  if(title==='Natal Harita'){api().choose(0);home();return}
- if(title==='Transit'){api().choose(1);home();return}
+ if(title==='Transit'){api().transit(currentTransit());api().choose(1);activeSlot();home();return}
  const prefs={'Hesaplama Motoru':['engine'],'Zodyak ve Ayanamsa':['z'],'Ev Sistemleri':['h'],'Astrolojik Hesaplama Tercihleri':['node']};
  if(Object.hasOwn(prefs,title))return openPreferences(title,prefs[title]);
  if(title==='Kesin Temaslar'){currentModule=title;currentPage=-3;contactPending=true;contactFormState=null;api().home();$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();if(!$('moduleStudio').open)$('moduleStudio').showModal();return}
