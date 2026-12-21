@@ -126,6 +126,16 @@ const server=http.createServer((req,res)=>{
   await page.locator('#dl06cPersonB').click();await page.waitForFunction(()=>document.querySelector('#chartOwner').textContent.includes('SiriusProfileTest'));
   assert.equal(await page.locator('#f select[name=engine]').inputValue(),'Moshier');
   await page.locator('#phoneDock [data-mobile=compare]').click();assert(await page.locator('#dl06cModuleGroups').innerText().then(s=>s.includes('Çift Harita')));await page.locator('#close').click();
+  await page.waitForFunction(async()=>!!navigator.serviceWorker.controller && !!(await caches.match('./index.html')),null,{timeout:120000});
+  await page.context().setOffline(true);
+  await page.reload({waitUntil:'domcontentloaded',timeout:90000});
+  await page.waitForFunction(()=>document.querySelector('#wheel svg')&&document.querySelector('#chartOwner')?.textContent.includes('SiriusProfileTest'),null,{timeout:120000});
+  assert.equal(await page.locator('#f select[name=engine]').inputValue(),'Moshier');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.anCases).length),3);
+  await page.locator('#dl06cPersonA').click();
+  await page.waitForFunction(()=>document.querySelector('#chartOwner')?.textContent.includes('VegaProfileTest'));
+  await page.context().setOffline(false);
+  console.log('PASS offline PWA reload, archive persistence and chart switching.');
   assert.deepEqual(errors,[],'uncaught browser errors');
   console.log('PASS mobile Chrome: original wheel, indicators, fullscreen, native A/B, person groups, notes, JSON export/import/deduplication, native settings and reload persistence.');
  }finally{if(browser)await browser.close();server.close();}
