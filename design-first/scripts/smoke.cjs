@@ -125,6 +125,8 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.ok(await page.locator('#personInfoDetails').isVisible());
   await enter('Haritalar','Çift Harita');
   assert.equal((await screen()).mode,2);
+  const ringTheme=await page.locator('#workspace .chart svg').evaluate(svg=>{const previous=document.body.classList.contains('light')?'light':'dark',circle=svg.querySelector('circle[fill="white"]'),markup=svg.outerHTML;try{setTheme('light',false);const light=getComputedStyle(circle).fill;setTheme('dark',false);return {light,dark:getComputedStyle(circle).fill,same:svg.outerHTML===markup}}finally{setTheme(previous,false)}});
+  assert.equal(ringTheme.light,'rgb(255, 255, 255)');assert.equal(ringTheme.dark,'rgb(25, 34, 48)');assert.ok(ringTheme.same);
   assert.equal(await page.locator('#chartWorkControls select[data-ring-slot]').count(),2);
   await page.locator('#chartWorkControls [data-ring-slot="1"]').selectOption('2');
   assert.deepEqual(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.rings().order),[0,2]);

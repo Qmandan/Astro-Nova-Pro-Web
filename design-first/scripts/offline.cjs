@@ -240,6 +240,20 @@ const server=http.createServer((req,res)=>{
   console.log('PASS six native technical tables, numeric consistency, isolated folds and offline operation');
   await page.locator('#analysisTabs').getByRole('button',{name:'Konumlar',exact:true}).click();
   const wheel=page.locator('#workspace .chart svg'),frame=page.locator('#workspace .chart');const originalWidth=(await wheel.boundingBox()).width,frameWidth=(await frame.boundingBox()).width;
+  const checkChartTheme=async locator=>{
+   const result=await locator.evaluate(svg=>{
+    const original=document.body.classList.contains('light')?'light':'dark',markup=svg.outerHTML;
+    const surface=svg.querySelector('circle[fill]:not([fill="none"])'),label=svg.querySelector('text[fill="#243c63"],text[fill="#223e66"],text[fill="#254261"],text[fill="#17263b"]');
+    const read=()=>({surface:getComputedStyle(surface).fill,label:label?getComputedStyle(label).fill:null,masks:[...svg.querySelectorAll('mask [fill]')].map(e=>getComputedStyle(e).fill)});
+    try{setTheme('light',false);const light=read();setTheme('dark',false);const dark=read();return {light,dark,unchanged:svg.outerHTML===markup}}finally{setTheme(original,false)}
+   });
+   const brightness=color=>color.match(/\d+/g).slice(0,3).map(Number).reduce((a,b)=>a+b,0)/3;
+   assert.ok(brightness(result.light.surface)>200&&brightness(result.dark.surface)<90,JSON.stringify(result));
+   if(result.light.label)assert.ok(brightness(result.dark.label)>brightness(result.light.label)+30,JSON.stringify(result));
+   assert.deepEqual(result.dark.masks,result.light.masks,'mask colors must not be themed');
+   assert.ok(result.unchanged,'theme must preserve native SVG geometry and attributes');
+  };
+  await checkChartTheme(wheel);
   // Zoom is presentation-only: no chart serialization or engine/UI refresh per gesture.
   assert.ok(await page.evaluate(()=>{const first=document.querySelector('#analysisRows .resultRow');renderAnalysis();return !!first&&first===document.querySelector('#analysisRows .resultRow')}));
   assert.equal(await page.evaluate(()=>{const original=refreshChart;let calls=0;try{refreshChart=(...args)=>{calls++;return original(...args)};changeZoom(1.25);changeZoom(1);return calls}finally{refreshChart=original}}),0,'visual zoom must not regenerate chart or toolbar');
@@ -261,6 +275,7 @@ const server=http.createServer((req,res)=>{
    await enter('Uranyen',scale);
    const dial=page.locator('#studioYBody .dialViewport'),svg=dial.locator('svg');
    assert.equal(await dial.count(),1);
+   await checkChartTheme(svg);
    assert.ok(await svg.locator('[data-aries-vector]').count()>0,'Aries vector must exist');
    assert.equal(await svg.evaluate(e=>[...e.querySelectorAll('[mask]')].filter(n=>{const id=n.getAttribute('mask').match(/^url\(#(.+)\)$/)?.[1];return id&&!Array.from(e.querySelectorAll('[id]')).some(x=>x.id===id)}).length),0,'All mask references must resolve');
    const w=(await svg.boundingBox()).width,fw=(await dial.boundingBox()).width;
