@@ -105,7 +105,7 @@ $('detail').addEventListener('cancel',()=>apiReady&&api().closeModal());
 function closeStudio(){if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
 $('studioYBack').onclick=()=>{closeStudio();showCatalog(exactGroup)};$('studioYChart').onclick=()=>{closeStudio();home()};$('moduleStudio').addEventListener('cancel',closeStudio);
 const timedPages=new Set([17,18,19,20,21,22,23,24,25,26,30,38,39,42,43,44,47,48,49,50,51,52,54,55,56,57,58,61,62,63,64,65,66,67,69,71,72]);
-const uranianFocus={'Orta Noktalar':'uFocusTree','Gezegen Resimleri':'pictures','Asteroitler':'uAstPick','Hipotetik Gezegenler':'urange','Katmanlar':'dialView','Uranyen Kesin Temaslar':'exact'};
+const uranianFocus={'Orta Noktalar':'uFocusTree','Gezegen Resimleri':'pictures','Asteroitler':'uAstPick','Hipotetik Gezegenler':'hypothetical','Katmanlar':'dialView','Uranyen Kesin Temaslar':'exact'};
 let firstStudioFocus='',lastStudyToolbar='',stationPending=true,contactPending=true,contactFormState=null,pairActive=false,relationshipPending=false,medicalPanelIndex=null;
 const medicalPanels={'Medikal Astrolojik Göstergeler':0,'Organ ve Sistem Kütüphanesi':1,'Mizaç Teorisi':2,'Mizaç Kaymaları':3,'Besin ve Mizaç Kütüphanesi':4,'Hazırlama ve Kombinasyonlar':5,'Medikal Kaynaklar ve Yöntemler':6,'Mizaç Hesaplama':2};
 const stagePageTitles={45:'Analiz Arşivi',68:'Analiz Arşivi',11:'Element Analizi',12:'Mizaç Hesaplama',44:'Astrocartography',53:'Yer Değiştirme',72:'Paran kesişimleri',57:'Doğuş ve batış',75:'Medikal Astrolojik Göstergeler'};
@@ -211,7 +211,8 @@ function contactToolbar(){
 }
 function jumpUranian(target){
  const body=$('studioYBody');let node;
- if(target==='exact'){node=[...body.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent.includes('Kesin transit temasları · ayarlar'));}
+ if(target==='hypothetical'){node=body.querySelector('[data-u="uh"]')?.closest('label');}
+ else if(target==='exact'){node=[...body.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent.includes('Kesin transit temasları · ayarlar'));}
  else node=body.querySelector('#native-ui-'+target);
  if(node){if(node.tagName==='DETAILS'){node.open=true;const original=mirrorMap.get(node);if(original)original.open=true;}node.scrollIntoView({block:'start'})}
 }
