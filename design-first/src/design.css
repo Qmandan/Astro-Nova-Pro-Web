@@ -192,3 +192,10 @@ main[hidden],section[hidden],form[hidden]{display:none!important}
 #studioYBody .native-work svg{max-width:100%;height:auto;display:block}
 #workspace.anp-fullscreen #chartWorkControls,#workspace:fullscreen #chartWorkControls{display:none!important}
 @media(max-width:520px){#studioYTools{padding:7px;margin:4px 0}.workForm input,.workForm select{padding:6px}.ringControls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Stage 3: selection and archive controls use the approved design. */
+#moduleStudio .archiveStudy{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;gap:4px;padding:12px;margin-bottom:8px}
+#moduleStudio .archiveStudy small{opacity:.75;white-space:normal}
+#studioYTools select{max-width:100%;min-width:0}
+#studioYTools .workForm button:disabled{opacity:.5;cursor:not-allowed}
+#studioYBody .partner17[hidden]{display:none!important}
