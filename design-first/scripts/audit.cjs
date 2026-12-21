@@ -18,6 +18,8 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
   assert.deepEqual(data.groups.find(g=>g[0]==='Haritalar')[1].slice(0,3),['Natal Harita','Transit','Transit animasyonu']);
   const seen=new Set(),opened=[],partial=[];const screen=()=>page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen());
   const studio=page.locator('#moduleStudio');const detail=page.locator('#detail');const person=page.locator('#personEditor');
+  let provenanceChecks=0;
+  const checkProvenance=async()=>{const result=await page.evaluate(()=>{const root=document.querySelector('#studioYBody #native-ui-out')||document.querySelector('#studioYBody [data-med-panel]');if(!root)return null;const nodes=[...root.querySelectorAll('.warn,.chip,#native-ui-sourceProfile')].filter(n=>n.id==='native-ui-sourceProfile'||/^(Kısmi kapsam|Bağımsız doğrulama bekliyor)$/i.test(n.textContent.trim()));if(!nodes.length)return null;const footer=root.querySelector(':scope > .moduleProvenance');return {count:nodes.length,valid:!!footer&&root.lastElementChild===footer&&nodes.every(n=>footer.contains(n))}});if(result){assert.ok(result.valid,'source and validation information must follow module results');provenanceChecks++}};
   const closeModal=async()=>{if(await detail.isVisible())await page.locator('#closeDetail').click();if(await person.isVisible())await page.locator('#exitPeople').click();if(await studio.isVisible())await page.locator('#studioYChart').click()};
   for(const [group,tiles] of data.groups)for(const title of tiles){
    console.log('CHECK',group,'/',title);
@@ -33,14 +35,16 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
      if(['Sinastri','Kompozit','Davison'].includes(title))await page.locator('#relationshipRun').click();
      assert.equal((await screen()).page,expected);
      const body=await page.locator('#studioYBody').innerText();assert.ok(body.length>30,title+' empty');assert.ok(!body.includes('Bu menünün özel bağlantısı henüz tamamlanmadı'),title);if(body.includes('Hesaplanamadı ·'))partial.push(title+' · '+body.split('\n').find(x=>x.includes('Hesaplanamadı ·')));
-     seen.add(expected);
-     for(const extra of data.routes[title].slice(1)){const names=await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.titles());await page.locator('#studioYTools .tabs').getByRole('button',{name:names[extra-1],exact:true}).click();assert.equal((await screen()).page,extra);assert.ok((await page.locator('#studioYBody').innerText()).length>30);seen.add(extra)}
+     await checkProvenance();seen.add(expected);
+     for(const extra of data.routes[title].slice(1)){const names=await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.titles());await page.locator('#studioYTools .tabs').getByRole('button',{name:names[extra-1],exact:true}).click();assert.equal((await screen()).page,extra);assert.ok((await page.locator('#studioYBody').innerText()).length>30);await checkProvenance();seen.add(extra)}
     }
    }
    await closeModal();opened.push(title);
   }
   assert.equal(opened.length,new Set(opened).size);
   assert.equal(opened.length,100);
+  assert.ok(provenanceChecks>=30,'source placement checked across modules: '+provenanceChecks);
+  console.log('PASS source and validation metadata at the end of '+provenanceChecks+' module routes');
   // Remaining native pages are deliberate home/secondary destinations.
   const coverage=[...new Set([...seen,1,2,3,4,5,10,12,19,20,45,59,60,68])].sort((a,b)=>a-b);
   assert.deepEqual(coverage,Array.from({length:75},(_,i)=>i+1));

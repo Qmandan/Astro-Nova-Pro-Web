@@ -220,6 +220,26 @@ function prioritizeDial(root){
  styleModuleSections(parent);
 }
 
+// Keep provenance and development status accessible, but below the working results.
+// Reparent the existing mirrored nodes: native bindings and source links remain intact.
+function moveProgramInfo(root){
+ const candidates=[...root.children],badgeText=/^(Kısmi kapsam|Bağımsız doğrulama bekliyor)$/i;
+ const badges=candidates.filter(n=>n.matches('.warn,.chip')&&badgeText.test(n.textContent.trim()));
+ const source=candidates.filter(n=>n.id==='native-ui-sourceProfile'||(n.matches('.note')&&/^Kaynak profili belirlenmedi\./i.test(n.textContent.trim())));
+ const extras=[...root.querySelectorAll('details.rcNotes')].filter(n=>{
+   if(n.id==='native-ui-sourceProfile'||n.closest('[hidden]'))return false;
+   const title=n.querySelector(':scope > summary')?.textContent.trim()||'';
+   return /Geliştirme geçmişi|kaynak kontrol örneği/i.test(title);
+ });
+ // Version and implementation history is metadata; ordinary calculation guidance is not.
+ const firstBadge=badges[0],firstNote=firstBadge?.previousElementSibling;
+ const development=firstNote?.matches('p')&&(/^(?:R\d+|RC\d+)\s*:|\beklendi\.$/i.test(firstNote.textContent.trim()))?[firstNote]:[];
+ if(!badges.length&&!source.length&&!extras.length&&!development.length)return;
+ const footer=el('section',null,'moduleProvenance');footer.setAttribute('aria-label','Kaynak ve geliştirme bilgileri');
+ if(badges.length){const row=el('div',null,'provenanceBadges');row.append(...badges);footer.append(row)}
+ footer.append(...development,...source,...extras);root.append(footer);
+}
+
 function mirror(root,dest,variant=''){
  const markup=root.outerHTML,cached=mirrorCache.get(dest);
  // Native form values change as properties, not necessarily as DOM attributes.
@@ -289,7 +309,7 @@ function medProjection(){
    if(start>=0){for(const [i,n] of children.entries()){if(n===notice)continue;if(currentModule==='Mizaç Hesaplama'?i<start:i>=start)n.hidden=true;}}
  }
  for(const b of body.querySelectorAll('[data-jump="12"]'))b.onclick=e=>{e.stopPropagation();safe(()=>openModule('Mizaç Hesaplama'))};
- styleModuleSections(body);restoreProjectedSections(body);
+ moveProgramInfo(panel);styleModuleSections(body);restoreProjectedSections(body);
 }
 function projectElements(){
  const body=$('studioYBody'),root=body.querySelector('#native-ui-elementF'),result=root?.querySelector('[data-result]');if(!result)return;
@@ -310,8 +330,8 @@ function projectElements(){
  // Native source note and inputs remain together, below the requested result.
  const children=[...root.children];const sourceNote=children.find(n=>n.matches('.note')),sourceLink=children.find(n=>n.matches('p')&&n.querySelector('a'));
  for(const child of children)if(child!==result&&child!==sourceNote&&child!==sourceLink)controls.append(child);
- if(sourceNote)root.append(sourceNote);if(sourceLink)root.append(sourceLink);
  root.append(controls);
+ if(sourceNote)root.append(sourceNote);if(sourceLink)root.append(sourceLink);
  if(mode==='Grafikler')controls.hidden=true;
 }
 let elementWeightsOpen=false,relocationSequence=0;
@@ -447,6 +467,7 @@ function renderStudio(){
  if(currentPage===11&&$('moduleStudio').open&&$('elementWeights'))elementWeightsOpen=$('elementWeights').open;
  const replaced=mirror(out,$('studioYBody'),currentModule+'|'+currentPage);
  if(replaced){
+  const projection=$('studioYBody').querySelector('#native-ui-out');if(projection)moveProgramInfo(projection);
   if(currentPage===17)prioritizeDial($('studioYBody'));
   if(currentPage===11)projectElements();
   styleModuleSections($('studioYBody'));restoreProjectedSections($('studioYBody'));

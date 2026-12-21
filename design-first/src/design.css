@@ -361,3 +361,7 @@ body{height:100dvh;min-height:0;max-height:100dvh;overflow:hidden}
 #moduleStudio #studioYTools{flex:0 0 auto}
 
 #studioOptionsDialog:not([open]){display:none!important}
+
+/* Provenance is secondary to the module's working results, without hiding it. */
+#studioYBody .moduleProvenance{margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--line);min-width:0}
+#studioYBody .provenanceBadges{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
