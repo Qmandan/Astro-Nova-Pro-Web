@@ -55,23 +55,78 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#dl06cPreferences').evaluate(el=>el.open),false);
   assert(await page.locator('#wheel svg').count());
   if(viewbox)assert(await page.locator('#wheel svg').first().getAttribute('viewBox'));
-  // Native record creation and switching through the new A/B UI.
-  async function save(name){await page.locator('#save').click();await page.locator('#modal input').fill(name);await page.locator('#ok').click();await page.waitForFunction(()=>!document.querySelector('#modal').open);}
+  // Native record creation and switching through the consolidated library.
+  async function save(name){await page.locator('#save').click();await page.locator('#dl06cEdit_name').fill(name);await page.locator('#dl06cEditOpen').click();await page.waitForFunction(()=>!document.querySelector('#modal').open);}
   await save('VegaProfileTest');
   await page.evaluate(()=>{const form=document.querySelector('#f'),date=form.elements.namedItem('date');date.value='03.02.2001';date.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit();});
   await page.waitForFunction(()=>document.querySelector('#chartOwner').textContent.includes('03.02.2001'));
   await save('SiriusProfileTest');
-  await page.locator('#dl06cPersonA').click();await page.locator('#dl06cPersonSearch').fill('VegaProfileTest');await page.locator('#dl06cPersonSelect').selectOption({label:await page.locator('#dl06cPersonSelect option').filter({hasText:'VegaProfileTest'}).innerText()});console.log('A picker value:',await page.locator('#dl06cPersonSelect').inputValue(),await page.locator('#dl06cPersonSelect option').allTextContents());
-  await page.locator('#dl06cPersonApply').click();
-  console.log('A picker result:',await page.evaluate(()=>({owner:document.querySelector('#chartOwner').textContent,msg:document.querySelector('#msg').textContent,modal:document.querySelector('#modal').open,date:document.querySelector('#f').elements.namedItem('date').value,person:document.querySelector('#dl06cPersonInfo').textContent})));
-  assert((await page.locator('#chartOwner').innerText()).includes('VegaProfileTest'),'A must load the first real saved record');
-  await page.locator('#dl06cPersonB').click();await page.locator('#dl06cPersonSearch').fill('SiriusProfileTest');await page.locator('#dl06cPersonSelect').selectOption({label:await page.locator('#dl06cPersonSelect option').filter({hasText:'SiriusProfileTest'}).innerText()});await page.locator('#dl06cPersonApply').click();
-  await page.waitForFunction(()=>document.querySelector('#chartOwner').textContent.includes('SiriusProfileTest'));
+  async function pick(slot,name){
+   await page.locator('#dl06cPerson'+slot).click();
+   await page.locator('#dl06cPeopleQuery').fill(name);
+   const card=page.locator('#dl06cPeopleRows .dl06c-person-card').filter({hasText:name});
+   await card.getByRole('button',{name:'Haritayı Aç',exact:true}).click();
+   await page.waitForFunction(n=>document.querySelector('#chartOwner').textContent.includes(n),name);
+  }
+  await pick('A','VegaProfileTest');
+  await pick('B','SiriusProfileTest');
   assert.equal(await page.locator('#dl06cPersonB').getAttribute('aria-pressed'),'true');
   await page.locator('#dl06cPersonA').click();await page.waitForFunction(()=>document.querySelector('#chartOwner').textContent.includes('VegaProfileTest'));
   assert.equal(await page.locator('#dl06cPersonA').getAttribute('aria-pressed'),'true');
+  // Groups, record metadata, editing and search use the same native archive.
+  await page.locator('#dl06cPersonInfo').click();
+  await page.locator('#dl06cPeopleGroups').click();
+  await page.locator('#dl06cGroupName').fill('Test Aile');await page.locator('#dl06cGroupAdd').click();
+  assert((await page.locator('#dl06cGroupRows').innerText()).includes('Test Aile'));
+  await page.locator('#dl06cPeopleList').click();await page.locator('#dl06cPeopleQuery').fill('VegaProfileTest');
+  await page.locator('#dl06cPeopleRows .dl06c-person-card').filter({hasText:'VegaProfileTest'}).getByRole('button',{name:'Düzenle',exact:true}).click();
+  await page.locator('#dl06cEdit_group').selectOption('Test Aile');await page.locator('#dl06cEdit_notes').fill('Arşiv test notu');
+  await page.locator('#dl06cEditSave').click();
+  await page.locator('#dl06cPeopleFilter').selectOption('Test Aile');
+  assert.equal(await page.locator('#dl06cPeopleRows .dl06c-person-card').count(),1);
+  assert((await page.locator('#dl06cPeopleRows').innerText()).includes('Not var'));
+  const stored=await page.evaluate(()=>JSON.parse(localStorage.anCases).find(r=>r.name==='VegaProfileTest'));
+  assert.equal(stored.dl06cMeta.notes,'Arşiv test notu');assert.equal(stored.dl06cMeta.group,'Test Aile');
+  // Download a real compatible JSON backup and re-import without duplicates.
+  await page.locator('#dl06cTransfer').click();
+  const downloadWait=page.waitForEvent('download');await page.locator('#dl06cExportPeople').click();const backupDownload=await downloadWait;
+  const backupPath=await backupDownload.path();const backup=JSON.parse(fs.readFileSync(backupPath,'utf8'));
+  assert.equal(backup.format,'AstroNova1');assert.equal(backup.profiles.length,2);assert(backup.groups.includes('Test Aile'));
+  page.once('dialog',d=>d.accept());await page.locator('#dl06cImportFile').setInputFiles({name:'same.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  await page.waitForFunction(()=>document.querySelector('#dl06cImportStatus')?.textContent.includes('2 tekrar atlandı'));
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.anCases).length),2);
+  const original=backup.profiles.find(r=>r.name==='VegaProfileTest');
+  const legacy={format:'AstroNova1',profiles:[{name:'LegacyProfileTest',p:{...original.p,date:'04.03.2002'},refs:original.refs}]};
+  page.once('dialog',d=>d.accept());await page.locator('#dl06cImportFile').setInputFiles({name:'legacy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(legacy))});
+  await page.waitForFunction(()=>document.querySelector('#dl06cImportStatus')?.textContent.includes('1 kişi aktarıldı'));
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.anCases).length),3);
+  await page.locator('#close').click();
+  // Apply only actual native form choices; validate chart recalculation and persistence.
+  await page.locator('#phoneDock [data-mobile=tools]').click();
+  await page.locator('#dl06cChips [data-dlcategory="Ayarlar"]').click();
+  await page.locator('#dl06cModuleGroups [data-dlroute="native:p4-settings-engine"]').click();
+  assert.equal(await page.locator('#dl06cSetting_engine option').count(),2);
+  await page.locator('#dl06cSetting_engine').selectOption('Moshier');await page.locator('#dl06cSettingsApply').click();
+  assert((await page.locator('#dl06cSettingsStatus').innerText()).includes('kaydedildi'));
+  assert.equal(await page.locator('#f select[name=engine]').inputValue(),'Moshier');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('anpCalcPrefsV1')).engine),'Moshier');
+  await page.locator('#dl06cSettingsBack').click();
+  await page.locator('#dl06cModuleGroups [data-dlroute="native:p4-settings-houses"]').click();
+  await page.locator('#dl06cSetting_h').selectOption('Koch');await page.locator('#dl06cSettingsApply').click();
+  assert.equal(await page.locator('#f select[name=h]').inputValue(),'Koch');
+  await page.locator('#dl06cSettingsBack').click();
+  await page.locator('#dl06cModuleGroups [data-dlroute="native:p4-orbs"]').click();
+  await page.locator('#dl06cAnalysisOrb').fill('1.5');await page.locator('#dl06cChartOrb').fill('5');await page.locator('#dl06cOrbsApply').click();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('anpOrbPrefsV1')).chart),5);
+  await page.locator('#close').click();
+  // A/B saved record identifiers and actual native settings survive a reload.
+  await page.reload({waitUntil:'domcontentloaded',timeout:90000});
+  await page.waitForFunction(()=>document.querySelector('#chartOwner')?.textContent.includes('VegaProfileTest')&&document.querySelector('#f select[name=engine]')?.value==='Moshier',null,{timeout:120000});
+  assert.equal(await page.locator('#f select[name=h]').inputValue(),'Koch');
+  await page.locator('#dl06cPersonB').click();await page.waitForFunction(()=>document.querySelector('#chartOwner').textContent.includes('SiriusProfileTest'));
+  assert.equal(await page.locator('#f select[name=engine]').inputValue(),'Moshier');
   await page.locator('#phoneDock [data-mobile=compare]').click();assert(await page.locator('#dl06cModuleGroups').innerText().then(s=>s.includes('Çift Harita')));await page.locator('#close').click();
   assert.deepEqual(errors,[],'uncaught browser errors');
-  console.log('PASS mobile Chrome: real wheel and layer catalog, four royal stars, isolated scroll, persistent native view options, fullscreen return, saved profile A/B and charts route.');
+  console.log('PASS mobile Chrome: original wheel, indicators, fullscreen, native A/B, person groups, notes, JSON export/import/deduplication, native settings and reload persistence.');
  }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
