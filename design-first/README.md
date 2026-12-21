@@ -29,3 +29,13 @@ Stage 2 binds real transit date/time and UTC to the original run() function, rea
 - Content-addressed service worker caches the entire generated release, including the exact native runtime HTML and approved shell. Correct path lookup serves the iframe on offline cold visits, and updates wait for active clients to close. Existing manifest identity/scope and native localStorage remain unchanged.
 - Automated Chrome coverage includes the prior acceptance suite, every catalog tile, nested GitHub Pages scope and offline engine/atlas/storage, portrait/landscape and offline update. Separate WebKit mobile-viewport acceptance is a browser-engine simulation, not physical iPhone installation testing.
 - Production remains unchanged; the independent source validation and any method labeled partial by the original application are not altered by this interface integration.
+
+## Stages 7–8
+- Shared chart and dial touch navigation, visual zoom and pan, mobile layout bounds, isolated menu scrolling, and the original 99 catalog routes were exercised across the staging browser suites.
+- The technical tab contains six native-data natal tables and nine original analysis links. Coordinates, speeds, house positions, distances, midpoints and essential dignities use the retained native engine and selected calculation settings; missing values remain explicit. Table scroll regions have sticky labels and do not replace mounted rows during unchanged refreshes.
+- Stage 8 passed menu audit, Chromium and mobile WebKit offline acceptance at commit `7cbd61346b2a27f92dc2ad81924585259a375301`.
+
+## Stage 9
+- Shared section cards extend to projected medical panels, element weights, native detail dialogs and studio tools. Native details/summary controls retain their genuine native actions and keyboard semantics.
+- In the same projected module, scroll offsets and the presentation-only dial group are retained across native result rebuilds. Native calculation state and open/closed source controls are not replaced with a second set of values. New modules start at the top.
+- Added acceptance assertions for native asteroid-section refresh, bounded section scrolling, independent dial group and element controls. Pending staging validation; production remains unchanged.

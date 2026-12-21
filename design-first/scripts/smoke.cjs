@@ -155,6 +155,25 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#studioYBody #native-ui-uAstPick[open]').waitFor();
   await page.locator('#studioYBody [data-ua-mode=default]').click();
   assert.ok((await native.locator('#uAstPick summary').innerText()).includes('8 /'));
+  // A native result refresh must preserve the projected menu's own fold and scroll state.
+  const sectionState=await page.evaluate(()=>{
+    renderStudio();jumpUranian('uAstPick');
+    const body=document.getElementById('studioYBody'),panel=body.querySelector('#native-ui-uAstPick');
+    const content=panel.querySelector(':scope > .anpSectionContent'),summary=panel.querySelector(':scope > summary');
+    const source=document.querySelector('#nativeRuntime').contentDocument.getElementById('out');
+    const before={styled:panel.classList.contains('anpSection'),marker:getComputedStyle(summary).listStyleType,overscroll:getComputedStyle(content).overscrollBehaviorY};
+    content.scrollTop=35;const top=content.scrollTop;
+    source.setAttribute('data-section-refresh-test','1');renderStudio();
+    const next=body.querySelector('#native-ui-uAstPick'),newContent=next.querySelector(':scope > .anpSectionContent');
+    const result={...before,replaced:next!==panel,open:next.open,scrollRestored:Math.abs(newContent.scrollTop-top)<=1};
+    const group=body.querySelector('.anpDialSettings');group.open=false;
+    source.setAttribute('data-section-refresh-test','2');renderStudio();
+    result.groupPreserved=!body.querySelector('.anpDialSettings').open;
+    body.querySelector('.anpDialSettings').open=true;source.removeAttribute('data-section-refresh-test');
+    return result;
+  });
+  assert.deepEqual(sectionState,{styled:true,marker:'none',overscroll:'contain',replaced:true,open:true,scrollRestored:true,groupPreserved:true});
+  console.log('PASS native section card, bounded scrolling and independent dial settings fold across result refresh');
   await leave();
   await enter('Uranyen','Katmanlar');
   await page.locator('#studioYBody #native-ui-dialView[open]').waitFor();
@@ -330,6 +349,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal(await elementResult.locator('table:visible').count(),1);
   assert.ok((await elementResult.locator('table:visible').innerText()).includes('Element'));
   const originalTotal=await elementResult.locator('table:visible').innerText();
+  assert.ok(await page.locator('#elementWeights.anpSection > summary.anpSectionTitle').count());
   await page.locator('#elementWeights summary').click();
   await page.locator('#native-ui-elementF [data-weight="0"]').fill('7');
   await page.locator('#native-ui-elementF [data-save]').click();
