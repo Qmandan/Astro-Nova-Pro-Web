@@ -438,7 +438,7 @@ function mirrorForms(e){
   if(e.target.type==='file'){try{const files=new win.DataTransfer();for(const f of e.target.files)files.items.add(f);src.files=files.files}catch(err){fail(err);return}}else {src.value=e.target.value;if('checked'in src)src.checked=e.target.checked}src.dispatchEvent(new win.Event(e.type,{bubbles:true,cancelable:true}));}
  else if(e.type==='click'){
   if(e.target.closest('summary')){const summary=e.target.closest('summary'),nativeSummary=mirrorMap.get(summary);if(nativeSummary){e.preventDefault();nativeSummary.click();scheduleNativeSync(30)}return}
-  const anchor=e.target.closest('a[href]');if(anchor){const original=mirrorMap.get(anchor);if(original&&/^https?:$/i.test(original.protocol)){anchor.href=original.href;anchor.target='_blank';anchor.rel='noopener noreferrer';return}}
+  const anchor=e.target.closest('a[href]');if(currentPage===63&&anchor&&/hayat olaylarıyla puanlama/i.test(anchor.textContent)){e.preventDefault();safe(()=>{currentPage=69;api().openPage(69);applySavedModule();renderStudyToolbar(true);renderStudio();$('studioYBody').scrollTop=0});return}if(anchor){const original=mirrorMap.get(anchor);if(original&&/^https?:$/i.test(original.protocol)){anchor.href=original.href;anchor.target='_blank';anchor.rel='noopener noreferrer';return}}
   if(e.target.matches('input,select,textarea,label,option'))return;
   e.preventDefault();src.dispatchEvent(new win.MouseEvent('click',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY}));
   if(src.hasAttribute('data-run')&&!nativeDoc().getElementById('modal').open&&!api().screen().studio){$('detail').close();closeStudio();home();activeSlot();return}
