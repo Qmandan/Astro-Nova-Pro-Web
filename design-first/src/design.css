@@ -627,3 +627,6 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 @media(max-width:360px){#moduleStudio #studioYHead{gap:4px;padding-inline:5px}#moduleStudio #studioYHead h2{font-size:14px}#moduleStudio #studioYHead button{flex-basis:38px;width:38px;min-width:38px}}
 
 @media(max-width:700px), (max-width:950px) and (orientation:landscape) and (max-height:500px){#moduleStudio[data-uranian] .dialViewport{max-width:min(640px,max(130px,calc(100dvh - 225px)))}#moduleStudio.studioChartFocus .chartFocus .dialViewport{max-width:900px}}
+
+/* Full-screen charts contain only the chart and its controls, never release controls. */
+#workspace:is(:fullscreen,.anp-fullscreen) :is(#offlineStatus,#pwaReleaseControls){display:none!important}

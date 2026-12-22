@@ -5,6 +5,7 @@
   const set=(state, message)=>{status.dataset.state=state;status.textContent=message};
   if(!('serviceWorker' in navigator)||!window.isSecureContext){set('unsupported','Çevrimdışı kurulum için HTTPS veya yerel sunucu gerekli.');return}
   const controls=document.createElement('div');
+  controls.id='pwaReleaseControls';
   controls.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0';
   const version=document.createElement('small');version.textContent='Sürüm: '+release.slice(0,12);
   const button=document.createElement('button');button.type='button';button.textContent='Güncellemeleri kontrol et';
