@@ -724,6 +724,17 @@ function renderStudyToolbar(force=false){
  mountStudioOptions(tools,controls);
  tools.hidden=!tools.children.length;
 }
+// Do not infer a result's time basis from the natal offset: event dates can have different DST.
+function showTimeBasisNotice(){
+ const body=$('studioYBody');
+ const pages=new Set([-3,-1,18,19,20,21,22,23,24,25,26,37,38,39,42,43,44,47,48,49,50,51,53,54,55,56,57,58,61,62,63,64,65,66,67,69,71,72]);
+ if(!pages.has(currentPage))return;
+ let note=body.querySelector('#studyTimeBasis');
+ if(!note){note=el('p',null,'workNotice');note.id='studyTimeBasis';body.prepend(note)}
+ const p=api().presentationState().p;
+ const text='Saat standardı: UTC / UT = UTC+00:00 (sivil saat gösterimi). UTC olarak belirtilen sonuçları yerel saate çevirmek için olayın tarih ve konumundaki UTC farkını uygulayın. Saat dilimi belirtilmeyen sonuçları yerel saat olarak varsaymayın. Doğum UTC farkı: '+p.zone+' · Hedef UTC farkı: '+p.tz+'. Bu farklar farklı tarihlerde değişebilir.';
+ setTextIfChanged(note,text);
+}
 function renderStudio(){
  if(currentPage===-2){renderStudyArchive();return}
  if(pairActive&&relationshipPending){$('studioYBody').replaceChildren(el('p','İlişki haritası için A ve B kişilerini seçip hesaplayın.','muted'));return}
@@ -740,6 +751,7 @@ function renderStudio(){
  // Preserve the actual fold state synchronously, including before the browser's toggle event.
  if(currentPage===11&&$('moduleStudio').open&&$('elementWeights'))elementWeightsOpen=$('elementWeights').open;
  const replaced=mirror(out,$('studioYBody'),currentModule+'|'+currentPage);
+ showTimeBasisNotice();
  if(replaced){
   const projection=$('studioYBody').querySelector('#native-ui-out');if(projection)removeModuleStatus(projection);
   if(currentPage===17){prioritizeDial($('studioYBody'));if(currentModule!=='Katmanlar')$('studioYBody').querySelector('#native-ui-dialView')?.remove();}
