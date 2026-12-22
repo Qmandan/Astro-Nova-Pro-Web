@@ -347,6 +347,22 @@ function removeModuleStatus(root){
  }
 }
 
+// Suppress only internal navigation already provided by the active module's tabs.
+function removeDuplicateModuleLinks(copy){
+ const pages=routes[currentModule]||[];
+ const titles=new Set(pages.filter(i=>i!==currentPage).map(i=>norm(api().titles()[i-1]||'')));
+ if(currentPage===63&&pages.includes(69))titles.add(norm('Hayat olaylarıyla puanlama'));
+ for(const link of copy.querySelectorAll('a[href]')){
+  if(!titles.has(norm(link.textContent.trim())))continue;
+  const original=mirrorMap.get(link);
+  if(!original)continue;
+  const href=original.getAttribute('href')||'';
+  let internal=/^(#|javascript:)/i.test(href);
+  try{const url=new URL(href,original.ownerDocument.baseURI),base=new URL(original.ownerDocument.baseURI);internal ||= url.origin===base.origin&&url.pathname.replace(/(?:runtime|index)\.html$/,'')===base.pathname.replace(/(?:runtime|index)\.html$/,'')}catch{}
+  if(internal||(currentPage===63&&pages.includes(69)&&norm(link.textContent)===norm('Hayat olaylarıyla puanlama')))link.remove();
+ }
+}
+
 function cloneProjection(root){
  const copy=root.cloneNode(true);for(const node of copy.querySelectorAll('svg text')){if(/^[♈-♓☉☽☿♀♂♃♄♅♆♇☊☋]$/u.test(node.textContent.trim())){node.textContent=node.textContent.trim()+'\uFE0E';node.style.fontFamily='Arial, DejaVu Sans, Noto Sans Symbols 2, sans-serif';node.style.fontVariantEmoji='text'}} const a=[root,...root.querySelectorAll('*')], b=[copy,...copy.querySelectorAll('*')]; const ids=new Map();
  for(let i=0;i<a.length;i++){const source=a[i],target=b[i];mirrorMap.set(target,source);if(target.id){ids.set(target.id,'native-ui-'+target.id);target.id=ids.get(target.id)}if(source instanceof frame.contentWindow.HTMLInputElement||source instanceof frame.contentWindow.HTMLSelectElement||source instanceof frame.contentWindow.HTMLTextAreaElement){if(source.type!=='file')target.value=source.value;if('checked'in source)target.checked=source.checked;target.removeAttribute('form')}if(source.tagName==='DETAILS')target.open=source.open;for(const v of [...target.attributes])if(v.name.startsWith('on'))target.removeAttribute(v.name);}
@@ -411,6 +427,7 @@ function mirror(root,dest,variant=''){
  const {copy,sources:a}=cloneProjection(root);
  for(const svg of copy.querySelectorAll('svg[aria-label^="Uranyen"]')){repairDial(svg);setupDialViewport(svg)}
  if(dest.id==='studioYBody'){
+  removeDuplicateModuleLinks(copy);
   const prior=cached?.variant===variant?cached.wrapper:null;
   [...copy.querySelectorAll('.stackImg > svg')].forEach((svg,index)=>setupStackViewport(svg,index,prior?.querySelector('.chartViewport[data-chart-index="'+index+'"]')));
  }
