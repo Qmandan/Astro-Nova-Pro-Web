@@ -53,9 +53,9 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.layers().find(g=>g.title==='Kraliyet yıldızları').entries[0].checked),true);
   console.log('PASS royal stars, native settings, isolated vertical scroll');
   await page.locator('#viewOptions').click();
-  await page.getByRole('button',{name:'Tam ekran',exact:true}).click();
+  await page.locator('#settingsRows').getByRole('button',{name:'Tam ekran',exact:true}).click();
   await page.locator('#workspace.anp-fullscreen').waitFor();
-  await page.locator('#viewOptions').click();
+  await page.locator('#chartFullscreen').click();
   await page.locator('#workspace:not(.anp-fullscreen)').waitFor();
   console.log('PASS fullscreen return');
   await page.locator('.mobile-nav button[data-screen=Haritalar]').click();

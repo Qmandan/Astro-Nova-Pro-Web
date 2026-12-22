@@ -280,7 +280,19 @@ const server=http.createServer((req,res)=>{
    assert.equal(await svg.evaluate(e=>[...e.querySelectorAll('[mask]')].filter(n=>{const id=n.getAttribute('mask').match(/^url\(#(.+)\)$/)?.[1];return id&&!Array.from(e.querySelectorAll('[id]')).some(x=>x.id===id)}).length),0,'All mask references must resolve');
    const w=(await svg.boundingBox()).width,fw=(await dial.boundingBox()).width;
    const controls=page.locator('#studioYBody .dialViewport + .tabs');
-   for(let i=0;i<16;i++)await controls.getByRole('button',{name:'+',exact:true}).click();
+   assert.equal(await controls.locator('button').count(),5);
+   if(scale==='360° Kadran'){
+    await controls.getByRole('button',{name:'Tam ekran',exact:true}).click();
+    assert.ok(await page.locator('#moduleStudio.studioChartFocus .chartFocus').isVisible());
+    const focus=await dial.boundingBox();assert.ok(focus.y>=-1&&focus.y+focus.height<=await page.evaluate(()=>innerHeight)+1);
+    await controls.getByRole('button',{name:'Tam ekrandan çık',exact:true}).click();
+    assert.equal(await page.locator('#moduleStudio.studioChartFocus').count(),0);
+    await controls.getByRole('button',{name:'Harita görünümü',exact:true}).click();
+    assert.equal(await page.locator('#detailTitle').innerText(),'Harita görünümü');
+    await page.getByRole('button',{name:'Kadran gösterim ayarları',exact:true}).click();
+    assert.equal(await page.locator('#studioYBody .anpDialSettings').evaluate(e=>e.open),true);
+   }
+   for(let i=0;i<16;i++)await controls.getByRole('button',{name:'Yakınlaştır',exact:true}).click();
    assert.ok(Math.abs((await svg.boundingBox()).width/w-5)<.05);
    assert.ok(Math.abs((await dial.boundingBox()).width-fw)<1);
    await controls.getByRole('button',{name:'Sığdır',exact:true}).click();
@@ -345,6 +357,11 @@ const server=http.createServer((req,res)=>{
    assert.equal(await svg.evaluate(e=>e.outerHTML),markup,'visual zoom must not rewrite SVG');
    assert.equal(await viewport.getAttribute('data-zoom'),'1.25');
    await assertChartSwipe('#studioYBody .chartViewport','#studioYBody');
+   await bar.getByRole('button',{name:'Tam ekran',exact:true}).click();
+   assert.ok(await page.locator('#moduleStudio.studioChartFocus .chartFocus').isVisible());
+   assert.equal(await viewport.getAttribute('data-zoom'),'1.25');
+   await bar.getByRole('button',{name:'Tam ekrandan çık',exact:true}).click();
+   assert.equal(await page.locator('#moduleStudio.studioChartFocus').count(),0);
    await bar.getByRole('button',{name:'Sığdır',exact:true}).click();
    assert.ok(Math.abs((await svg.boundingBox()).width-before.width)<1);
    assert.equal(await viewport.getAttribute('data-zoom'),'1');
@@ -378,6 +395,8 @@ const server=http.createServer((req,res)=>{
    await enter('Uranyen','360° Kadran');
    const fold=page.locator('#studioOptionsDialog'),dial=page.locator('#studioYBody .dialViewport');
    assert.equal(await fold.evaluate(e=>e.open),false);
+   const head=await page.locator('#studioYHead').boundingBox(),actions=await page.locator('#studioYHead button').evaluateAll(nodes=>nodes.map(n=>({y:n.getBoundingClientRect().y,w:n.getBoundingClientRect().width})));assert.ok(head.height<=76&&actions.every(n=>Math.abs(n.y-actions[0].y)<2&&n.w>=38),'compact header single action row');
+   assert.equal(await page.locator('#studioYHead #studioOptionsOpen').count(),1);
    assert.equal(await page.locator('[data-module="360° Kadran"]').count(),1,'only the catalog tile owns the module selector');
    const bounds=await dial.evaluate(e=>{
     const r=e.getBoundingClientRect(),body=document.getElementById('studioYBody').getBoundingClientRect(),tools=document.getElementById('studioYTools').getBoundingClientRect();
@@ -443,7 +462,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#indicatorOptions').click();await page.locator('#settingsCats').getByRole('button',{name:'Kraliyet yıldızları',exact:true}).click();
   assert.equal(await page.locator('#settingsRows input[type=checkbox]').count(),4);assert.equal(await page.locator('#analysisPanel').isVisible(),false);assert.equal(await page.locator('#catalog').isVisible(),false);
   await page.locator('#indicatorOptions').click();
-  for(const dims of [{width:360,height:800},{width:430,height:932},{width:844,height:390}]){await page.setViewportSize(dims);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('#more').isVisible());const r=await page.locator('#more').boundingBox();assert.ok(r.x>=-1&&r.x+r.width<=dims.width+1&&r.y+r.height<=dims.height+2);await page.locator('#viewOptions').click();await page.getByRole('button',{name:'Tam ekran',exact:true}).click();await page.locator('#workspace.anp-fullscreen').waitFor();await page.locator('#viewOptions').click();await page.locator('#workspace:not(.anp-fullscreen)').waitFor()}
+  for(const dims of [{width:360,height:800},{width:430,height:932},{width:844,height:390}]){await page.setViewportSize(dims);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('#more').isVisible());const r=await page.locator('#more').boundingBox();assert.ok(r.x>=-1&&r.x+r.width<=dims.width+1&&r.y+r.height<=dims.height+2);await page.locator('#chartFullscreen').click();await page.locator('#workspace.anp-fullscreen').waitFor();await page.locator('#chartFullscreen').click();await page.locator('#workspace:not(.anp-fullscreen)').waitFor()}
   console.log('PASS 360/430px portrait and landscape navigation, isolated settings and fullscreen return while offline');
   for(const dims of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932},{width:844,height:390}]){
    await page.setViewportSize(dims);

@@ -603,3 +603,27 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 #studioYBody .chartZoomSurface{position:absolute;inset:0;transform-origin:center;touch-action:pan-y}
 #studioYBody .chartZoomSurface svg{display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 #studioYBody .stackZoom{margin:5px auto 8px;justify-content:center}#studioYBody .stackZoom button{min-width:44px}
+
+/* Compact module navigation: a single title row, with accessible icon buttons. */
+#moduleStudio #studioYHead{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;padding:6px 8px;padding-top:max(6px,env(safe-area-inset-top,0px));flex:0 0 auto}
+#moduleStudio #studioYHead h2{flex:1 1 auto;min-width:0;font-size:16px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+#moduleStudio #studioYHead button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 40px;width:40px;min-width:40px;height:40px;min-height:40px;padding:0;margin:0;font-size:22px;line-height:1}
+#moduleStudio #studioYHead #studioOptionsOpen{font-size:21px;color:var(--accent)}
+#studioOptionsDialog .studioOptionsBody>details>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer}
+#studioOptionsDialog .studioOptionsBody>details>summary::after{content:'›';margin-left:auto;color:var(--muted);font-size:20px}
+#studioOptionsDialog .studioOptionsBody>details[open]>summary::after{transform:rotate(90deg)}
+#studioOptionsDialog summary::-webkit-details-marker{display:none}
+#chartZoom,#studioYBody .sharedChartControls{display:flex;gap:5px;justify-content:center;align-items:stretch;flex-wrap:nowrap;margin:5px auto 8px;width:100%;max-width:640px}
+#chartZoom button,#studioYBody .sharedChartControls button{flex:1 1 0;min-width:0;min-height:38px;padding:5px 2px;font-size:13px;white-space:nowrap}
+#chartZoom #viewOptions,#studioYBody .sharedChartControls .studyDisplay{flex:1.45 1 0}
+#chartZoom #chartFullscreen,#studioYBody .sharedChartControls .studyFullscreen{font-size:20px;line-height:1}
+#chartZoom [hidden]{display:none!important}
+#workspace.anp-fullscreen #chartOptions{display:none!important}
+.chartControlFrame{width:100%;min-width:0}
+#moduleStudio.studioChartFocus{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0}
+#studioYBody .chartControlFrame.chartFocus{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--bg);padding:8px;padding-top:max(8px,env(safe-area-inset-top,0px));padding-bottom:max(8px,env(safe-area-inset-bottom,0px));overflow:hidden}
+#moduleStudio.studioChartFocus #studioYBody .chartFocus :is(.dialViewport,.chartViewport){flex:0 1 auto;width:min(100%,max(180px,calc(100dvh - 74px)));max-width:900px;margin:0 auto}
+#studioYBody .chartFocus .sharedChartControls{flex:0 0 auto;margin:0 auto;max-width:900px}
+@media(max-width:360px){#moduleStudio #studioYHead{gap:4px;padding-inline:5px}#moduleStudio #studioYHead h2{font-size:14px}#moduleStudio #studioYHead button{flex-basis:38px;width:38px;min-width:38px}}
+
+@media(max-width:700px), (max-width:950px) and (orientation:landscape) and (max-height:500px){#moduleStudio[data-uranian] .dialViewport{max-width:min(640px,max(130px,calc(100dvh - 225px)))}#moduleStudio.studioChartFocus .chartFocus .dialViewport{max-width:900px}}
