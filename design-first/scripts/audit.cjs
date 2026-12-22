@@ -20,6 +20,15 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
   const studio=page.locator('#moduleStudio');const detail=page.locator('#detail');const person=page.locator('#personEditor');
   let provenanceChecks=0;
   const checkProvenance=async()=>{const result=await page.evaluate(()=>{const root=document.querySelector('#studioYBody #native-ui-out')||document.querySelector('#studioYBody [data-med-panel]');if(!root)return null;const native=document.querySelector('#nativeRuntime').contentDocument.getElementById('out');const badges=n=>[...n.querySelectorAll('.warn,.chip')].filter(x=>/^(Kısmi kapsam|Bağımsız doğrulama bekliyor)$/.test(x.textContent.trim())).length;const extra=n=>[...n.querySelectorAll('.note,details.rcNotes')].filter(x=>/^Kaynak profili belirlenmedi\./i.test(x.textContent.trim())||/Geliştirme geçmişi/i.test(x.querySelector(':scope > summary')?.textContent||'')).length;return {original:badges(native)+native.querySelectorAll('#sourceProfile').length+extra(native),visible:badges(root)+root.querySelectorAll('#native-ui-sourceProfile,.moduleProvenance').length+extra(root)}});if(result){assert.equal(result.visible,0,'duplicate development/source status must not remain in module');if(result.original)provenanceChecks++}};
+  const visualAudit=[];
+  const inspectLayout=async(title)=>{const result=await page.evaluate(()=>{
+   const root=[...document.querySelectorAll('dialog[open]')].at(-1)||document.querySelector('#workspace');
+   if(!root)return null;
+   const visible=n=>n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden';
+   const bounds=root.getBoundingClientRect();
+   const controls=[...root.querySelectorAll('select,input,button')].filter(visible);
+   return {viewport:innerWidth,dialogWidth:Math.round(bounds.width),documentOverflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),smallControls:controls.filter(n=>n.getBoundingClientRect().height<32&&!['checkbox','radio','range','color'].includes(n.type)).map(n=>({id:n.id,label:(n.textContent||n.getAttribute('aria-label')||'').trim().slice(0,80),height:Math.round(n.getBoundingClientRect().height)})),overflowControls:controls.filter(n=>!n.closest('.native-table-scroll')&&n.getBoundingClientRect().right>innerWidth+2).map(n=>({id:n.id,label:(n.textContent||'').trim().slice(0,80)}))};
+  });if(result)visualAudit.push({title,...result})};
   const closeModal=async()=>{if(await detail.isVisible())await page.locator('#closeDetail').click();if(await person.isVisible())await page.locator('#exitPeople').click();if(await studio.isVisible())await page.locator('#studioYChart').click()};
   for(const [group,tiles] of data.groups)for(const title of tiles){
    console.log('CHECK',group,'/',title);
@@ -39,7 +48,7 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
      for(const extra of data.routes[title].slice(1)){const names=await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.titles());await page.locator('#studioYTools .tabs').getByRole('button',{name:names[extra-1],exact:true}).click();assert.equal((await screen()).page,extra);assert.ok((await page.locator('#studioYBody').innerText()).length>30);await checkProvenance();seen.add(extra)}
     }
    }
-   await closeModal();opened.push(title);
+   await inspectLayout(title);await closeModal();opened.push(title);
   }
   assert.equal(opened.length,new Set(opened).size);
   assert.equal(opened.length,103);
@@ -68,6 +77,6 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
   assert.deepEqual(errors,[],'uncaught JS errors');
   console.log('PASS catalog navigation: '+opened.length+' approved tiles, all 75 native pages have an entry path');
   if(partial.length)console.log('Native calculations requiring input/conditions during navigation: '+JSON.stringify(partial));
-  fs.writeFileSync('design-preview-menu-audit.json',JSON.stringify({tiles:opened,nativePages:coverage,conditionalNativeResults:partial,executedNativePages:executed},null,2));
+  fs.writeFileSync('design-preview-menu-audit.json',JSON.stringify({tiles:opened,nativePages:coverage,conditionalNativeResults:partial,executedNativePages:executed,visualAudit},null,2));
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exit(1)});
