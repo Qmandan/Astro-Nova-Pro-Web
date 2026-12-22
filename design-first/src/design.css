@@ -646,3 +646,17 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 .chartAppearance .appearanceGroup summary{cursor:pointer;font-weight:600;padding:5px 0}
 .chartAppearance .appearanceGroup .optionRow{padding:8px 3px;margin:0}
 .chartAppearance .appearanceGroup>button{display:block;width:100%;margin-top:8px}
+
+/* Shared shell settings controls; leave projected native analysis layouts intact. */
+#detailContent > label > select,
+#detailContent > label > input:not([type=checkbox]):not([type=radio]),
+#detailContent .workForm select,
+#detailContent .workForm input:not([type=checkbox]):not([type=radio]):not([type=file]){
+ font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);
+ border-radius:10px;min-height:44px;padding:10px 12px;max-width:100%;min-width:0;
+}
+#detailContent > label > select,#detailContent > label > input{width:100%}
+#detailContent > label > select:focus-visible,#detailContent .workForm :is(select,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#detailContent > #prefApply{min-height:44px;margin-top:4px}
+#detail:has(#prefApply) > button:last-child{width:100%;min-height:44px;margin-top:8px}
+#detail:has(#prefApply){max-height:calc(100dvh - 32px);overflow:auto}
