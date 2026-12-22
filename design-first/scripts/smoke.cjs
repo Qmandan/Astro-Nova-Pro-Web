@@ -682,7 +682,21 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   console.log('PASS exact native transit/natal contact selection, motor-difference threshold and transit studies');
   await enter('Haritalar','Transit animasyonu');
   const initialFrame=Number(await native.locator('#scrub').inputValue());
+  // Deterministic work-count regression, not a flaky wall-clock threshold.
+  const unchanged=await page.evaluate(()=>{
+    renderStudio();
+    const root=document.querySelector('#nativeRuntime').contentDocument.getElementById('out'),proto=root.ownerDocument.defaultView.Element.prototype,descriptor=Object.getOwnPropertyDescriptor(proto,'outerHTML');
+    const retained=document.getElementById('native-ui-scrub');let reads=0;
+    Object.defineProperty(root,'outerHTML',{configurable:true,get(){reads++;return descriptor.get.call(this)}});
+    try{for(let i=0;i<5;i++)renderStudio();return {reads,retained:retained===document.getElementById('native-ui-scrub')};}
+    finally{delete root.outerHTML;}
+  });
+  assert.deepEqual(unchanged,{reads:0,retained:true},'unchanged animation projection must not serialize native output');
+  const scrubNode=await page.locator('#native-ui-scrub').elementHandle(),playNode=await page.locator('#native-ui-playT').elementHandle();
   await page.locator('#native-ui-plusT').click();
+  assert.ok(await scrubNode.evaluate(el=>el===document.getElementById('native-ui-scrub')),'animation frame must retain scrubber');
+  assert.ok(await playNode.evaluate(el=>el===document.getElementById('native-ui-playT')),'animation frame must retain play control');
+  await scrubNode.dispose();await playNode.dispose();
   const frameBefore=Number(await native.locator('#scrub').inputValue());
   assert.equal(frameBefore,initialFrame+1,'animation step reaches the native engine');
   const projectedFrame=await page.evaluate(()=>{const t=document.querySelector('#nativeRuntime').contentWindow.AstroNative.animationTime();return {expected:t.local+' UTC'+t.offset+' · '+t.step+' adım',actual:document.querySelector('#native-ui-animated h3')?.textContent,slider:Number(document.querySelector('#native-ui-scrub')?.value)}});
@@ -730,6 +744,8 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#modulePreferenceDetails summary').click();
   await page.locator('#modulePrefsSave').click();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('anDesignModulePrefs'))['61'].cfg.stepAnim),0);
+  const noRecalc=await page.evaluate(()=>{const doc=document.querySelector('#nativeRuntime').contentDocument,api=doc.defaultView.AstroNative,old=doc.getElementById('scrub');const restored=api.applyModuleSave(61);return restored&&doc.getElementById('scrub')===old;});
+  assert.ok(noRecalc,'restoring unchanged preferences must not rebuild native animation');
   await page.locator('#studioOptionsClose').click();await leave();
   await page.reload({waitUntil:'domcontentloaded'});await page.locator('html[data-engine=ready]').waitFor({timeout:120000});
   await enter('Haritalar','Transit animasyonu');

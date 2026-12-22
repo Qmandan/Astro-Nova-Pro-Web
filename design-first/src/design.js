@@ -13,11 +13,18 @@ compactHeader();
 function setTheme(mode,persist=true){document.body.classList.toggle('light',mode==='light');$('theme').textContent=mode==='light'?'☾':'☀';if(persist)try{localStorage.setItem('anDesignTheme',mode)}catch{}}
 try{setTheme(localStorage.getItem('anDesignTheme')==='light'?'light':'dark')}catch{}
 $('theme').onclick=()=>setTheme(document.body.classList.contains('light')?'dark':'light');
-function status(s=api().state()){$('screenTitle').textContent=({0:'Doğum Haritası',1:'Transit',2:'Çift Harita',4:'Üçlü Harita'})[s.mode]||'Harita';$('personInfoOpen').textContent=(s.name&&s.name!=='Adsız kişi'?s.name:'Kişi '+selected);$('personInfoDetails').textContent=[s.p.date,s.p.time,s.p.place,'UTC'+s.p.zone].join(' · ');$('personA').classList.toggle('active',selected==='A');$('personB').classList.toggle('active',selected==='B')}
+function setTextIfChanged(node,value){if(node.textContent!==value)node.textContent=value;}
+function status(s=api().presentationState()){setTextIfChanged($('screenTitle'),({0:'Doğum Haritası',1:'Transit',2:'Çift Harita',4:'Üçlü Harita'})[s.mode]||'Harita');setTextIfChanged($('personInfoOpen'),s.name&&s.name!=='Adsız kişi'?s.name:'Kişi '+selected);setTextIfChanged($('personInfoDetails'),[s.p.date,s.p.time,s.p.place,'UTC'+s.p.zone].join(' · '));$('personA').classList.toggle('active',selected==='A');$('personB').classList.toggle('active',selected==='B')}
 let lastChartControls="";
-let chartMarkup='',ignoreChartClick=0;
+let chartMarkup='',ignoreChartClick=0,chartSource=null,chartSourceWatch=null,chartSourceDirty=true;
+function chartChanged(svg){
+ if(chartSource!==svg){chartSourceWatch?.disconnect();chartSource=svg;chartSourceDirty=true;chartSourceWatch=new frame.contentWindow.MutationObserver(()=>{chartSourceDirty=true});chartSourceWatch.observe(svg,{childList:true,subtree:true,attributes:true,characterData:true});}
+ if(chartSourceWatch.takeRecords().length)chartSourceDirty=true;
+ if(!chartSourceDirty&&chart.querySelector('svg'))return false;
+ chartSourceDirty=false;const markup=svg.outerHTML;if(chartMarkup===markup&&chart.querySelector('svg'))return false;chartMarkup=markup;return true;
+}
 function showPointInfo(index,overlay=false){safe(()=>{if(overlay)api().inspectOverlay(index);else api().inspect(index);refreshChart();const doc=nativeDoc();if(doc.getElementById('modal').open||doc.getElementById('minorCard').open){syncModal();return}const info=api().inspector();const d=detailForm('Gösterge bilgisi');mirror(info,d,'point-info');const root=d.querySelector('#native-ui-inspector');if(root)root.hidden=false})}
-function refreshChart(){if(!apiReady)return;const svg=nativeDoc().querySelector('#wheel svg');if(!svg)return;const markup=svg.outerHTML;if(chartMarkup!==markup||!chart.querySelector('svg')){chartMarkup=markup;const copy=svg.cloneNode(true);chart.replaceChildren(copy);copy.addEventListener('click',e=>{if(Date.now()<ignoreChartClick)return;const p=e.target.closest('[data-i],[data-overlay]');if(!p)return;const k=p.getAttribute('data-i');if(k!==null&&/^\d+$/.test(k))showPointInfo(+k);else if(p.hasAttribute('data-overlay'))showPointInfo(+p.getAttribute('data-overlay'),true)})}applyPan();const state=api().state();status(state);renderChartControls(state);updateZoomButtons()}
+function refreshChart(){if(!apiReady)return;const svg=nativeDoc().querySelector('#wheel svg');if(!svg)return;if(chartChanged(svg)){const copy=svg.cloneNode(true);chart.replaceChildren(copy);copy.addEventListener('click',e=>{if(Date.now()<ignoreChartClick)return;const p=e.target.closest('[data-i],[data-overlay]');if(!p)return;const k=p.getAttribute('data-i');if(k!==null&&/^\d+$/.test(k))showPointInfo(+k);else if(p.hasAttribute('data-overlay'))showPointInfo(+p.getAttribute('data-overlay'),true)})}applyPan();const state=api().presentationState();status(state);renderChartControls(state);updateZoomButtons()}
 function updateZoomButtons(){const z=visualZoom;$('zoomOut').disabled=z<=.7;$('zoomIn').disabled=z>=5;$('zoomReset').disabled=z===1}
 let visualZoom=1;function changeZoom(value){safe(()=>{visualZoom=Math.max(.7,Math.min(5,value));if(visualZoom<=1){panX=0;panY=0}applyPan();updateZoomButtons()})}
 $('zoomOut').onclick=()=>changeZoom(visualZoom-.25);$('zoomIn').onclick=()=>changeZoom(visualZoom+.25);$('zoomReset').onclick=()=>changeZoom(1);
@@ -63,9 +70,9 @@ document.addEventListener('change',e=>{formatDateTimeField(e.target)},true);
 document.addEventListener('focusout',e=>{const t=e.target;if(!dateTimeKind(t))return;const old=t.value;if(formatDateTimeField(t)&&old!==t.value)t.dispatchEvent(new Event('change',{bubbles:true}));},true);
 document.addEventListener('submit',e=>{for(const t of e.target.querySelectorAll('input'))if(!formatDateTimeField(t)){e.preventDefault();e.stopImmediatePropagation();t.reportValidity();return}},true);
 
-function currentTransit(){const now=new Date(),state=api().state(),zone=state.zone||Intl.DateTimeFormat().resolvedOptions().timeZone;const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));const date=parts.day+'.'+parts.month+'.'+parts.year,time=parts.hour+':'+parts.minute+':'+parts.second;const local=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second),mins=Math.round((local-now.getTime())/60000),abs=Math.abs(mins),offset=(mins<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');return {date,time,offset}}
+function currentTransit(){const now=new Date(),state=api().presentationState(),zone=state.zone||Intl.DateTimeFormat().resolvedOptions().timeZone;const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));const date=parts.day+'.'+parts.month+'.'+parts.year,time=parts.hour+':'+parts.minute+':'+parts.second;const local=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second),mins=Math.round((local-now.getTime())/60000),abs=Math.abs(mins),offset=(mins<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');return {date,time,offset}}
 function transitForm(onApplied){
- const state=api().state(),form=el('form',null,'workForm transitForm'), inputs={};
+ const state=api().presentationState(),form=el('form',null,'workForm transitForm'), inputs={};
  for(const [key,title,value] of [['date','Tarih',state.p.transit],['time','Saat',state.p.tt],['offset','UTC farkı',state.p.tz]]){const l=el('label',title),input=el('input');input.name=key;l.dataset.transitField=key;input.value=value;input.required=true;input.autocomplete='off';if(key==='date')input.placeholder='GG.AA.YYYY';if(key==='time')input.placeholder='SS:DD:SS';if(key==='offset')input.placeholder='+03:00';l.append(input);inputs[key]=input;form.append(l)}
  const notice=el('p',state.zone?'Saat dilimi: '+state.zone:'UTC farkını elle girin.','workNotice');notice.setAttribute('role','status');form.append(notice);
  const actions=el('div',null,'transitActions'),apply=el('button','Hesapla','workApply');apply.type='submit';actions.append(apply);
@@ -80,7 +87,7 @@ function transitForm(onApplied){
  return form;
 }
 document.addEventListener('toggle',e=>{if(e.target instanceof HTMLDetailsElement&&e.target.open)e.target.querySelector(':scope > .transitForm')?.dispatchEvent(new Event('transit-refresh'))},true);
-function renderChartControls(state=api().state()){
+function renderChartControls(state=api().presentationState()){
  const holder=$('chartWorkControls'),r=api().rings();
  const key=JSON.stringify([state.mode,state.p.transit,state.p.tt,state.p.tz,state.zone,r]);
  if(key===lastChartControls)return;lastChartControls=key;holder.replaceChildren();holder.hidden=state.mode===0;if(holder.hidden)return;
@@ -340,32 +347,77 @@ function removeModuleStatus(root){
  }
 }
 
-function mirror(root,dest,variant=''){
- const markup=root.outerHTML,cached=mirrorCache.get(dest);
- // Native form values change as properties, not necessarily as DOM attributes.
- // Keep existing input nodes/focus when the native tree is still identical.
- // Never reuse bindings if the engine has replaced any source nodes.
- if(cached&&cached.root===root&&cached.markup===markup&&cached.variant===variant&&cached.wrapper.parentNode===dest&&cached.sources.every(n=>root.contains(n))){
-   for(const target of dest.querySelectorAll('input,select,textarea')){
-     const source=mirrorMap.get(target);if(!source||!root.contains(source)||source.type==='file')continue;
-     if(target.value!==source.value)target.value=source.value;
-     if('checked'in source&&target.checked!==source.checked)target.checked=source.checked;
-   }
-   return false;
- }
- const sectionSnapshot=cached&&cached.variant===variant&&cached.wrapper.parentNode===dest?captureProjectedSections(dest):null;
+function cloneProjection(root){
  const copy=root.cloneNode(true);for(const node of copy.querySelectorAll('svg text')){if(/^[♈-♓☉☽☿♀♂♃♄♅♆♇☊☋]$/u.test(node.textContent.trim())){node.textContent=node.textContent.trim()+'\uFE0E';node.style.fontFamily='Arial, DejaVu Sans, Noto Sans Symbols 2, sans-serif';node.style.fontVariantEmoji='text'}} const a=[root,...root.querySelectorAll('*')], b=[copy,...copy.querySelectorAll('*')]; const ids=new Map();
  for(let i=0;i<a.length;i++){const source=a[i],target=b[i];mirrorMap.set(target,source);if(target.id){ids.set(target.id,'native-ui-'+target.id);target.id=ids.get(target.id)}if(source instanceof frame.contentWindow.HTMLInputElement||source instanceof frame.contentWindow.HTMLSelectElement||source instanceof frame.contentWindow.HTMLTextAreaElement){if(source.type!=='file')target.value=source.value;if('checked'in source)target.checked=source.checked;target.removeAttribute('form')}if(source.tagName==='DETAILS')target.open=source.open;for(const v of [...target.attributes])if(v.name.startsWith('on'))target.removeAttribute(v.name);}
  for(const t of b){for(const attr of ['for','list','aria-controls','aria-labelledby'])if(ids.has(t.getAttribute(attr)))t.setAttribute(attr,ids.get(t.getAttribute(attr)));}
+
+ return {copy,sources:a};
+}
+function syncProjectionInputs(dest){
+ for(const target of dest.querySelectorAll('input,select,textarea')){
+  const source=mirrorMap.get(target);if(!source||!source.isConnected||source.type==='file')continue;
+  if(target.value!==source.value)target.value=source.value;
+  if('checked'in source&&target.checked!==source.checked)target.checked=source.checked;
+ }
+}
+function forgetProjection(dest){mirrorCache.get(dest)?.watch?.disconnect();mirrorCache.delete(dest);}
+function queueProjectionRecords(cache,records){
+ if(cache.overflow)return;
+ if(cache.records.length+records.length>128){cache.overflow=true;cache.records.length=0;return;}
+ cache.records.push(...records);
+}
+function watchProjection(dest,cache){
+ forgetProjection(dest);cache.records=[];cache.overflow=false;
+ cache.watch=new frame.contentWindow.MutationObserver(records=>queueProjectionRecords(cache,records));
+ cache.watch.observe(cache.root,{childList:true,subtree:true,attributes:true,characterData:true});
+ mirrorCache.set(dest,cache);
+}
+function wrapProjectionTables(copy){
+ for(const t of copy.querySelectorAll('table')){const sc=el('div',null,'native-table-scroll');sc.style.overflowX='auto';if(currentPage===59){sc.classList.add('aspectMatrixScroll');sc.tabIndex=0;sc.setAttribute('aria-label','Açı matrisi — yatay ve dikey kaydırılabilir');}t.before(sc);sc.append(t);}
+}
+// Native animation changes only the result area, play label and scrub value.
+// Preserve the controls and their event mappings; fall back to the full projection for any other change.
+function patchAnimation(root,dest,cache,records){
+ if(currentPage!==61||dest.id!=='studioYBody'||!records.length)return false;
+ const area=root.querySelector('#animated'),visible=dest.querySelector('#native-ui-animated'),play=root.querySelector('#playT'),scrub=root.querySelector('#scrub'),playCopy=dest.querySelector('#native-ui-playT'),scrubCopy=dest.querySelector('#native-ui-scrub');
+ if(!area||!visible||mirrorMap.get(visible)!==area||!play||!scrub||mirrorMap.get(playCopy)!==play||mirrorMap.get(scrubCopy)!==scrub)return false;
+ if(!records.every(r=>area.contains(r.target)||((r.target===play||play.contains(r.target))&&(r.type!=='attributes'))||(r.target===scrub&&r.type==='attributes'&&r.attributeName==='value')))return false;
+ if(records.some(r=>area.contains(r.target))){
+   const snapshot=captureProjectedSections(dest),active=document.activeElement,wasFocused=visible.contains(active),focusId=wasFocused?active.id:null;
+   const focusIndex=wasFocused?[...visible.querySelectorAll('input,select,textarea,button')].indexOf(active):-1;
+   const {copy}=cloneProjection(area);
+   [...copy.querySelectorAll('.stackImg > svg')].forEach((svg,index)=>setupStackViewport(svg,index,visible.querySelector('.chartViewport[data-chart-index="'+index+'"]')));
+   wrapProjectionTables(copy);styleModuleSections(copy);visible.replaceWith(copy);
+   cache.sectionSnapshot=snapshot;restoreStudioChartFocus();restoreProjectedSections(dest);
+   if(wasFocused){const next=focusId?document.getElementById(focusId):copy.querySelectorAll('input,select,textarea,button')[focusIndex];next?.focus({preventScroll:true});}
+ }
+ if(playCopy.textContent!==play.textContent)playCopy.textContent=play.textContent;
+ syncProjectionInputs(dest);cache.markup=null;cache.sources=null;return true;
+}
+function mirror(root,dest,variant=''){
+ const cached=mirrorCache.get(dest);
+ const compatible=cached?.root===root&&cached.variant===variant&&cached.wrapper.parentNode===dest;
+ if(compatible){
+   queueProjectionRecords(cached,cached.watch.takeRecords());
+   const records=cached.records,overflow=cached.overflow;cached.records=[];cached.overflow=false;
+   if(!overflow&&!records.length){syncProjectionInputs(dest);return false;}
+   if(!overflow&&patchAnimation(root,dest,cached,records))return false;
+ }
+ const markup=root.outerHTML;
+ // A changed attribute may serialize to the same value. Retain native bindings only if every original node still exists.
+ if(compatible&&cached.markup===markup&&cached.sources?.every(n=>root.contains(n))){syncProjectionInputs(dest);return false;}
+ const sectionSnapshot=cached&&cached.variant===variant&&cached.wrapper.parentNode===dest?captureProjectedSections(dest):null;
+ const {copy,sources:a}=cloneProjection(root);
  for(const svg of copy.querySelectorAll('svg[aria-label^="Uranyen"]')){repairDial(svg);setupDialViewport(svg)}
  if(dest.id==='studioYBody'){
   const prior=cached?.variant===variant?cached.wrapper:null;
   [...copy.querySelectorAll('.stackImg > svg')].forEach((svg,index)=>setupStackViewport(svg,index,prior?.querySelector('.chartViewport[data-chart-index="'+index+'"]')));
  }
  const old=dest.querySelector(':focus'), oldId=old?.id, caret=old?.selectionStart, oldIndex=Array.from(dest.querySelectorAll('input,select,textarea,button')).indexOf(old); const wrap=el('div',null,'native-work');wrap.append(copy);dest.replaceChildren(wrap);if(dest.id==='studioYBody')restoreStudioChartFocus();
- for(const t of copy.querySelectorAll('table')){const sc=el('div',null,'native-table-scroll');sc.style.overflowX='auto';if(currentPage===59){sc.classList.add('aspectMatrixScroll');sc.tabIndex=0;sc.setAttribute('aria-label','Açı matrisi — yatay ve dikey kaydırılabilir');}t.before(sc);sc.append(t)}
+ wrapProjectionTables(copy);
  const next=oldId?document.getElementById(oldId):oldIndex>=0?dest.querySelectorAll('input,select,textarea,button')[oldIndex]:null;if(next){next.focus({preventScroll:true});if(caret!=null)try{next.setSelectionRange(caret,caret)}catch{}}
- mirrorCache.set(dest,{root,markup,variant,wrapper:wrap,sources:a,sectionSnapshot});
+ watchProjection(dest,{root,markup,variant,wrapper:wrap,sources:a,sectionSnapshot});
  if(dest.id!=='studioYBody'){styleModuleSections(dest);restoreProjectedSections(dest)}
  return true;
 }
@@ -402,11 +454,11 @@ function mirrorForms(e){
  else if(e.type!=='input')scheduleNativeSync()
 }
 for(const id of ['studioYBody','detailContent','analysisRows','settingsRows','personForm'])for(const evt of ['input','change','click','submit','keydown'])$(id).addEventListener(evt,mirrorForms);
-function syncModal(){const doc=nativeDoc(),m=doc.getElementById('modal'),minor=doc.getElementById('minorCard');const active=minor.open?minor:m.open?m:null;if(active){$('pwaSettings').hidden=true;$('detail').dataset.nativeModal='1';$('detailTitle').textContent=active.querySelector('h3,h2')?.textContent||'Bilgi';mirror(active,$('detailContent'));const mirrored=$('detailContent').querySelector('dialog');if(mirrored){mirrored.removeAttribute('id');mirrored.setAttribute('open','');mirrored.style.cssText='position:static;display:block;width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent;color:inherit;max-height:none';}if(!$('detail').open)$('detail').showModal();}else if($('detail').open&&$('detail').dataset.nativeModal){delete $('detail').dataset.nativeModal;$('detail').close()}}
-$('closeDetail').onclick=()=>{if(apiReady)api().closeModal();$('detail').close();if(apiReady&&$('personEditor').open)renderPeople()};
-$('detail').addEventListener('cancel',()=>apiReady&&api().closeModal());
+function syncModal(){const doc=nativeDoc(),m=doc.getElementById('modal'),minor=doc.getElementById('minorCard');const active=minor.open?minor:m.open?m:null;if(active){$('detailContent').classList.remove('chartAppearance');$('pwaSettings').hidden=true;$('detail').dataset.nativeModal='1';$('detailTitle').textContent=active.querySelector('h3,h2')?.textContent||'Bilgi';mirror(active,$('detailContent'));const mirrored=$('detailContent').querySelector('dialog');if(mirrored){mirrored.removeAttribute('id');mirrored.setAttribute('open','');mirrored.style.cssText='position:static;display:block;width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent;color:inherit;max-height:none';}if(!$('detail').open)$('detail').showModal();}else if($('detail').open&&$('detail').dataset.nativeModal){forgetProjection($('detailContent'));delete $('detail').dataset.nativeModal;$('detail').close()}}
+$('closeDetail').onclick=()=>{forgetProjection($('detailContent'));if(apiReady)api().closeModal();$('detail').close();if(apiReady&&$('personEditor').open)renderPeople()};
+$('detail').addEventListener('cancel',()=>{forgetProjection($('detailContent'));if(apiReady)api().closeModal()});
 function showStudio(){const dialog=$('moduleStudio'),body=$('studioYBody');if(!dialog.open)dialog.showModal();body.scrollTop=0;body.scrollLeft=0}
-function closeStudio(){closeStudioChartFocus();closeStudioOptions();$('studioYBody').scrollTop=0;$('studioYBody').scrollLeft=0;delete $('moduleStudio').dataset.uranian;mirrorCache.delete($('studioYBody'));const tech=$('analysisRows').querySelector('.technicalMenu');if(tech)tech.dataset.revision='';if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
+function closeStudio(){closeStudioChartFocus();closeStudioOptions();$('studioYBody').scrollTop=0;$('studioYBody').scrollLeft=0;delete $('moduleStudio').dataset.uranian;forgetProjection($('studioYBody'));$('studioYBody').replaceChildren();const tech=$('analysisRows').querySelector('.technicalMenu');if(tech)tech.dataset.revision='';if($('moduleStudio').open)$('moduleStudio').close();if(apiReady){if(currentPage===-1)api().closeStation();if(currentPage===-3||currentPage===-4)api().closeDetailScreen();api().home();}currentModule='';currentPage=0;firstStudioFocus='';lastStudyToolbar='';pairActive=false;relationshipPending=false;medicalPanelIndex=null}
 $('studioYBack').onclick=()=>{const saved=catalogReturn;closeStudio();returnToCatalog(saved)};$('studioYChart').onclick=()=>{closeStudio();api().choose(0);home()};$('moduleStudio').addEventListener('cancel',e=>{if(studioChartFocus){e.preventDefault();closeStudioChartFocus()}else closeStudio()});
 const timedPages=new Set([17,18,19,20,21,22,23,24,25,26,30,38,39,42,43,44,47,48,49,50,51,52,54,55,56,57,58,61,62,63,64,65,66,67,69,71,72]);
 const uranianFocus={'Orta Noktalar':'uFocusTree','Gezegen Resimleri':'pictures','Asteroitler':'uAstPick','Hipotetik Gezegenler':'hypothetical','Katmanlar':'dialView','Uranyen Kesin Temaslar':'exact'};
@@ -493,7 +545,7 @@ function pairToolbar(){
 }
 function studySaveToolbar(){
  const details=el('details');details.id='studySaveDetails';details.append(el('summary','Analizi kaydet'));
- const f=el('form',null,'workForm'),label=el('label','Analiz adı'),input=el('input');input.id='studySaveName';input.required=true;input.maxLength=160;input.value=api().state().name+' · '+currentModule;label.append(input);
+ const f=el('form',null,'workForm'),label=el('label','Analiz adı'),input=el('input');input.id='studySaveName';input.required=true;input.maxLength=160;input.value=api().presentationState().name+' · '+currentModule;label.append(input);
  const save=el('button','Kaydet','workApply');save.id='studySaveRun';save.type='submit';const notice=el('p','','workNotice');notice.id='studySaveStatus';notice.setAttribute('role','status');
  f.append(label,save,notice);f.onsubmit=e=>{e.preventDefault();safe(()=>{api().saveStudy(input.value);notice.textContent='Analiz bu cihazdaki arşive kaydedildi.';})};
  details.append(f);return details;
@@ -615,7 +667,7 @@ function mountStudioOptions(tools,controls){
  $('studioYHead').insertBefore(trigger,$('studioYChart'));$('moduleStudio').append(popup);tools.hidden=!tools.children.length;
 }
 function renderStudyToolbar(force=false){
- const tools=$('studioYTools'),state=api().screen(),p=api().state().p,studio=$('moduleStudio');
+ const tools=$('studioYTools'),state=api().screen(),p=api().presentationState().p,studio=$('moduleStudio');
  const isDial=currentPage===17,controls=[];
  if(isDial)studio.dataset.uranian='true';else delete studio.dataset.uranian;
  const pages=routes[currentModule]||[],key=JSON.stringify([currentModule,currentPage,p.transit,p.tt,p.tz,state.studio,pairActive,relationshipPending,medicalPanelIndex,currentPage===53?api().relocationState():null]);
@@ -716,7 +768,7 @@ function openModule(title){
  else {api().openPage(currentPage);if(currentPage===17)firstStudioFocus=uranianFocus[title]||'';if(currentPage===43)firstStudioFocus=traditionalFocus[title]||'';}
  applySavedModule();renderStudyToolbar(true);renderStudio();showStudio();
 }
-function detailForm(title){$('pwaSettings').hidden=true;delete $('detail').dataset.nativeModal;$('detailTitle').textContent=title;const d=$('detailContent');d.classList.remove('chartAppearance');d.replaceChildren();if(!$('detail').open)$('detail').showModal();return d}
+function detailForm(title){$('pwaSettings').hidden=true;delete $('detail').dataset.nativeModal;$('detailTitle').textContent=title;const d=$('detailContent');forgetProjection(d);d.classList.remove('chartAppearance');d.replaceChildren();if(!$('detail').open)$('detail').showModal();return d}
 function openPreferences(title,keys){const d=detailForm(title),f=nativeDoc().getElementById('f'),selects=[];for(const key of keys){const s=f.elements[key];if(!s)continue;const l=el('label',s.closest('label')?.childNodes[0]?.textContent||key),c=s.cloneNode(true);c.id='pref-'+key;c.removeAttribute('name');c.value=s.value;l.append(c);d.append(l);selects.push([key,c])}const apply=button('Uygula',()=>safe(()=>{if(!api().setPreferences(Object.fromEntries(selects.map(([k,c])=>[k,c.value]))))throw Error('Hesaplama başarısız');activeSlot();$('detail').close();refreshChart();renderAnalysis()}));apply.id='prefApply';d.append(apply)}
 function openOrbSettings(){const d=detailForm('Orb Ayarları'),o=api().orbPrefs(),f=el('form',null,'workForm'),inputs={};for(const [key,title] of [['chart','Harita açı orbu (°)'],['study','Analiz başlangıç orbu (°)']]){const l=el('label',title),c=el('input');c.id=key+'Orb';c.type='number';c.min=0;c.max=15;c.step=.1;c.required=true;c.value=o[key];inputs[key]=c;l.append(c);f.append(l)}const apply=el('button','Kaydet');apply.id='orbSave';apply.type='submit';const reset=button('Varsayılana dön',()=>{inputs.chart.value=6;inputs.study.value=1});reset.id='orbReset';f.append(el('p','Medikal analizlerin kendi orb ayarları ayrıdır.','muted small'),apply,reset);f.onsubmit=e=>{e.preventDefault();safe(()=>{api().setOrbPrefs(+inputs.chart.value,+inputs.study.value);$('detail').close();refreshChart();renderAnalysis()})};d.append(f)}
 function openAppearance(){const d=detailForm('Uygulama Görünümü'),row=el('div',null,'person-actions');for(const [mode,title] of [['dark','Koyu'],['light','Açık']]){const b=button(title,()=>{setTheme(mode);openAppearance()});b.id='theme-'+mode;b.classList.toggle('active',document.body.classList.contains('light')===(mode==='light'));row.append(b)}d.append(row)}
@@ -804,7 +856,7 @@ function closeTechnical(menu){
  }
 }
 function renderTechnical(d){
- const s=api().state(),revision=JSON.stringify([s.name,s.p]);
+ const s=api().presentationState(),revision=JSON.stringify([s.name,s.p]);
  let menu=d.querySelector('.technicalMenu');
  if(menu){
   if(menu.dataset.revision===revision)return;
@@ -831,19 +883,21 @@ function renderTechnical(d){
 const tabs=['Konumlar','Açılar','Evler','Açı Kalıpları','Harita Şekli','Tablolar'];for(const t of tabs){const b=button(t,()=>safe(()=>{analysis=t;renderAnalysis()}));$('analysisTabs').append(b)}
 function renderAnalysis(){if(!apiReady)return;const d=$('analysisRows');[...$('analysisTabs').children].forEach(x=>x.classList.toggle('active',x.textContent===analysis));
  // Keep technical rows and folds mounted during unchanged native observer refreshes.
- if(analysis==='Tablolar'){delete d.dataset.positionSignature;renderTechnical(d);return}
+ if(analysis==='Tablolar'){if(d.dataset.analysisKind!=='Tablolar'){forgetProjection(d);d.replaceChildren();d.dataset.analysisKind='Tablolar';}delete d.dataset.positionSignature;renderTechnical(d);return}
  const singlePositions=analysis==='Konumlar'&&!api().rings();
+ const kind=singlePositions?'single':analysis;
+ if(d.dataset.analysisKind!==kind){forgetProjection(d);d.replaceChildren();delete d.dataset.positionSignature;d.dataset.analysisKind=kind;}
  let rows=null;if(singlePositions){const g=nativeDoc().getElementById('groups');if(g.children[0]&&!g.children[0].classList.contains('on'))g.children[0].click();rows=api().chartData();const signature=JSON.stringify(rows);if(d.dataset.positionSignature===signature&&d.querySelector('.resultRow'))return;d.dataset.positionSignature=signature;}else delete d.dataset.positionSignature;
- if(!['Açı Kalıpları','Harita Şekli'].includes(analysis)||!d.querySelector('.r40Body'))d.replaceChildren();
- if(analysis==='Konumlar'&&!singlePositions){mirror(nativeDoc().getElementById('positions'),d);return}
+ if(singlePositions)d.replaceChildren();
+ if(analysis==='Konumlar'&&!singlePositions){mirror(nativeDoc().getElementById('positions'),d,'ring-positions');return}
  if(singlePositions){for(const p of rows){const row=el('div',null,'resultRow'),pos=el('span');pos.append(document.createTextNode(p.glyph+' '+p.name+' · '));const val=el('span');val.innerHTML=p.position;pos.append(val);const info=button('ⓘ',()=>showPointInfo(p.index));info.setAttribute('aria-label',p.name+' bilgisi');const c=el('input');c.type='checkbox';c.checked=p.checked;c.onchange=()=>{api().layer('hide'+p.index,c.checked);refreshChart()};row.append(pos,info,c);d.append(row)}}
- else if(analysis==='Evler'){const b=nativeDoc().getElementById('groups');if(b.children[2]&&!b.children[2].classList.contains('on'))b.children[2].click();mirror(nativeDoc().getElementById('positions'),d)}
+ else if(analysis==='Evler'){const b=nativeDoc().getElementById('groups');if(b.children[2]&&!b.children[2].classList.contains('on'))b.children[2].click();mirror(nativeDoc().getElementById('positions'),d,'houses')}
  else if(analysis==='Açı Kalıpları'||analysis==='Harita Şekli'){
  const root=nativeDoc().getElementById('r40Main'),toggle=root.querySelector('[data-r40="open"]');if(toggle?.getAttribute('aria-expanded')==='false')toggle.click();
  const changed=mirror(root,d,analysis);if(changed){const titles=[...d.querySelectorAll('.r40Title')],results=[...d.querySelectorAll('.r40Results')],hide=analysis==='Açı Kalıpları'?1:0;for(const n of [titles[hide],results[hide]])if(n)n.hidden=true;const btn=d.querySelector('.r40Toggle');if(btn)btn.hidden=true;d.append(button('Diğer haritalarda incele',()=>safe(()=>openNativePage(60,'Açı Kalıpları ve Harita Şekilleri'))))}
  refreshChart();
  }
- else if(analysis==='Açılar'){d.append(button('Açı matrisi',()=>safe(()=>openNativePage(59,'Açı matrisi'))),button('Paralel ve kontraparalel',()=>safe(()=>openNativePage(10,'Paralel açılar'))))}
+ else if(analysis==='Açılar'&&!d.children.length){d.append(button('Açı matrisi',()=>safe(()=>openNativePage(59,'Açı matrisi'))),button('Paralel ve kontraparalel',()=>safe(()=>openNativePage(10,'Paralel açılar'))))}
 }
 function openNativePage(i,title){currentPage=i;currentModule=title;api().openPage(i);applySavedModule();$('studioYTitle').textContent=title;renderStudyToolbar(true);renderStudio();showStudio()}
 // Person archive: native records plus stable IDs, groups and notes.

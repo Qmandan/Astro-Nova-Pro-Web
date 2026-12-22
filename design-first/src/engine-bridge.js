@@ -3,6 +3,7 @@
   const requireReady = () => { if (!sw || !charts || !p) throw Error("Efemeris henüz hazırlanmadı."); };
   const clone = value => structuredClone(value);
   let previousStation=null, previousDetail=null;
+  let animationFormatter=null, animationZone=null;
   const choose = (m) => { requireReady(); openStudio(false); mode=m; zoom=1; render(); };
   const openPage = i => { requireReady(); if ($("studio").hidden) { page=i; openStudio(true); } else go(i); };
   // Redraw only the chart SVG in open ring studies; retain ring order and animation state.
@@ -185,12 +186,15 @@
     requireReady();if(n!==page||$("studio").hidden)return false;
     const entry=savedPrefs()[n];if(!entry){const initial=readJSON("anDesignOrbs",null)?.study??1;if(orb!==initial){orb=checkedOrb(initial);if($("orbs"))$("orbs").value=orb;study();}return false;}
     const values=entry.cfg&&typeof entry.cfg==="object"?Object.fromEntries(Object.entries(entry.cfg).filter(([k])=>reusable(k))):{};
-    for(const k of moduleKeys(n))delete cfg[k];Object.assign(cfg,dataTree(values));
-    orb=checkedOrb(entry.orb);if($("orbs"))$("orbs").value=orb;
+    const moduleFields=moduleKeys(n),keys=[...new Set([...moduleFields,...Object.keys(values)])].sort();
+    const signature=()=>JSON.stringify([keys.map(k=>[k,Object.hasOwn(cfg,k),cfg[k]]),orb,n===13||n===14?[weights,sz]:null,n===17?drawOptions.dial:null,n===75?anSessionMedGeometry:null]);
+    const previous=signature();
+    for(const k of moduleFields)delete cfg[k];Object.assign(cfg,dataTree(values));
+    orb=checkedOrb(entry.orb);if($("orbs")&&Number($("orbs").value)!==orb)$("orbs").value=orb;
     if((n===13||n===14)&&Array.isArray(entry.weights)&&entry.weights.length===5&&entry.weights.every(v=>Number.isFinite(v)&&v>=0&&v<=99)){weights=entry.weights.slice();sz=entry.sz!==false;}
     if(n===17&&entry.dialView){drawOptions.dial=dataTree(entry.dialView);localStorage.setItem("anChartView",JSON.stringify(drawOptions));}
     if(n===75&&entry.medGeometry){const g=entry.medGeometry;if([g.aspect,g.midpoint].every(v=>typeof v==="number"&&v>=0&&v<=5))anSessionMedGeometry=clone(g);}
-    study();return true;
+    if(signature()!==previous)study();return true;
   }
   function resetModuleSave(n){
     requireReady();if(n!==page||$("studio").hidden)throw Error("Modül açık değil.");
@@ -221,6 +225,7 @@
   window.AstroNative = Object.freeze({
     setModuleSave,applyModuleSave,resetModuleSave,resetAllPreferences,moduleDevelopment,
     ready:()=>Boolean(sw&&charts&&p&&$("wheel").querySelector("svg")),
+    presentationState:()=>{requireReady();return {p:clone(p),name:caseName,mode,zone:calculatedZone,identity:$("chartOwner").textContent,engine:p.engine};},
     state:()=>{requireReady();return {p:clone(p),name:caseName,mode,zone:calculatedZone,identity:$("chartOwner").textContent,engine:p.engine,slots:clone(snap())};},
     chart:()=>{requireReady();return $("wheel").querySelector("svg")?.outerHTML;},
     choose, openPage,
@@ -262,7 +267,8 @@
       const instant=new Date(Math.round((j-2440587.5)*86400)*1000);
       let offset=p.tz,local;
       if(calculatedZone){
-        const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:calculatedZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(instant).map(x=>[x.type,x.value]));
+        if(animationZone!==calculatedZone||!animationFormatter){animationZone=calculatedZone;animationFormatter=new Intl.DateTimeFormat('en-GB',{timeZone:calculatedZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});}
+        const parts=Object.fromEntries(animationFormatter.formatToParts(instant).map(x=>[x.type,x.value]));
         local=parts.day+'.'+parts.month+'.'+parts.year+' '+parts.hour+':'+parts.minute+':'+parts.second;
         const minutes=Math.round((Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second)-instant.getTime())/60000);
         const abs=Math.abs(minutes);offset=(minutes<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');

@@ -404,8 +404,12 @@ const server=http.createServer((req,res)=>{
   await enter('Haritalar','Transit animasyonu');
   const scrub=page.locator('#native-ui-scrub');
   await scrub.waitFor();
+  const retainedScrub=await scrub.elementHandle();
   await scrub.evaluate(e=>{e.value='-6';e.dispatchEvent(new Event('input',{bubbles:true}))});
   await page.waitForFunction(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.animationTime().step===-6);
+  await page.waitForFunction(()=>document.querySelector('#native-ui-animated h3')?.textContent.includes(' · -6 adım'));
+  assert.ok(await retainedScrub.evaluate(e=>e===document.getElementById('native-ui-scrub')),'moving timeline retains active slider in Chrome/WebKit');
+  await retainedScrub.dispose();
   await page.locator('#studioOptionsOpen').click();
   await page.locator('#studioTransitDetails summary').click();
   const transitInputs=page.locator('#studioTransitDetails .transitForm');
