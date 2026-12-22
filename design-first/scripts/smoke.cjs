@@ -675,9 +675,14 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   for(const [title,id] of [['Transit gökyüzü',19],['Transit ve natal',20]]){await enter('Haritalar','Transit');assert.equal((await screen()).mode,1);await page.locator('#chartWorkControls').getByRole('button',{name:title,exact:true}).click();assert.equal((await screen()).page,id);await leave()}
   console.log('PASS exact native transit/natal contact selection, motor-difference threshold and transit studies');
   await enter('Haritalar','Transit animasyonu');
+  const initialFrame=Number(await native.locator('#scrub').inputValue());
   await page.locator('#native-ui-plusT').click();
   const frameBefore=Number(await native.locator('#scrub').inputValue());
-  const pic=page.locator('#studioYBody .stackImg').first();await pic.scrollIntoViewIfNeeded();
+  assert.equal(frameBefore,initialFrame+1,'animation step reaches the native engine');
+  const projectedFrame=await page.evaluate(()=>{const t=document.querySelector('#nativeRuntime').contentWindow.AstroNative.animationTime();return {expected:t.local+' UTC'+t.offset+' · '+t.step+' adım',actual:document.querySelector('#native-ui-animated h3')?.textContent,slider:Number(document.querySelector('#native-ui-scrub')?.value)}});
+  assert.equal(projectedFrame.actual,projectedFrame.expected,'visible chart timestamp matches the new frame immediately');
+  assert.equal(projectedFrame.slider,frameBefore,'visible scrubber matches the native frame');
+  const pic=page.locator('#studioYBody .chartViewport').first();await pic.scrollIntoViewIfNeeded();
   const bounds=await pic.boundingBox();assert.ok(bounds);
   const cx=bounds.x+bounds.width*.4, cy=bounds.y+Math.min(bounds.height*.4,100);
   await page.mouse.move(cx,cy);await page.mouse.down();await page.mouse.move(cx+85,cy,{steps:7});await page.mouse.up();

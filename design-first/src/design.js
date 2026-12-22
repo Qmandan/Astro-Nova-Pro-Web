@@ -366,7 +366,10 @@ function mirrorForms(e){
  // A native change can replace result nodes synchronously. Rebind the
  // visible projection before a second selection can target a detached node.
  // Keep live score/search inputs immediate as before.
- if($('moduleStudio').open&&(e.type==='change'||(e.type==='input'&&[11,75].includes(currentPage))))syncNative();
+ // Animation step buttons synchronously redraw the native chart. Project that
+ // completed frame in the same event so the next gesture never starts on stale DOM.
+ const animationButton=currentPage===61&&e.type==='click'&&!!src.closest('button');
+ if($('moduleStudio').open&&(animationButton||e.type==='change'||(e.type==='input'&&[11,75].includes(currentPage))))syncNative();
  else if(e.type!=='input')scheduleNativeSync()
 }
 for(const id of ['studioYBody','detailContent','analysisRows','settingsRows','personForm'])for(const evt of ['input','change','click','submit','keydown'])$(id).addEventListener(evt,mirrorForms);
