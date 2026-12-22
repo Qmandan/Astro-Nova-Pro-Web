@@ -603,7 +603,3 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 #studioYBody .chartZoomSurface{position:absolute;inset:0;transform-origin:center;touch-action:pan-y}
 #studioYBody .chartZoomSurface svg{display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 #studioYBody .stackZoom{margin:5px auto 8px;justify-content:center}#studioYBody .stackZoom button{min-width:44px}
-
-/* One transit studio: two chart views and an optional time-animation mode. */
-#studioYTools .transitViewTabs{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 4px}#studioYTools .transitViewTabs button{flex:1 1 auto;min-width:0;white-space:normal;min-height:36px;padding:7px 9px;font-size:13px}
-#studioYBody #native-ui-frameRows [hidden]{display:none!important}
