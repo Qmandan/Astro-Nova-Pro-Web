@@ -188,7 +188,9 @@
     drawOptions={cusps:true,aspect:true,labels:true,orb:6};layerKeys=[];orb=1;applyView();render();return true;
   }
   function moduleDevelopment(){
-    return titles.map((title,i)=>{const n=i+1,profile=referenceProfile(n);return {page:n,title,partial:partial.includes(n),source:!!profile?.primary?.length,status:profile?.status||"Kaynak profili belirlenmedi",rule:profile?.rule||"",evidence:!!profile&&/kısmi (?:sayısal|formül|kaynak|yöntem)|denetimi|testleri geçti|denetim \(koşullu\)|kaynak\/sayısal denetim/i.test(profile.status)&&!/denetim açık|kabulü yok/i.test(profile.status)};});
+    const names=ids=>ids.map(id=>referenceSource(id)).filter(Boolean).map(r=>[r.author,r.title,r.edition].filter(Boolean).join(' · '));
+    const summarize=(p,separate=false)=>({title:p.title,primary:names(p.primary),support:names(p.support),rule:p.rule,separate});
+    return titles.map((title,i)=>{const n=i+1,profile=referenceProfile(n);return {page:n,title,partial:partial.includes(n),source:!!profile?.primary?.length,status:profile?.status||"Kaynak profili belirlenmedi",rule:profile?.rule||"",note:progressNotes()[n]||"",references:[...(profile?[summarize(profile)]:[]),...(n===26?referenceProfiles.filter(p=>p.id==="CONTACT").map(p=>summarize(p,true)):[])],evidence:!!profile&&/kısmi (?:sayısal|formül|kaynak|yöntem)|denetimi|testleri geçti|denetim \(koşullu\)|kaynak\/sayısal denetim/i.test(profile.status)&&!/denetim açık|kabulü yok/i.test(profile.status)};});
   }
   window.AstroNative = Object.freeze({
     setModuleSave,applyModuleSave,resetModuleSave,resetAllPreferences,moduleDevelopment,

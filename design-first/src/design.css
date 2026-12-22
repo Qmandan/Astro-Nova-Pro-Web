@@ -363,8 +363,6 @@ body{height:100dvh;min-height:0;max-height:100dvh;overflow:hidden}
 #studioOptionsDialog:not([open]){display:none!important}
 
 /* Provenance is secondary to the module's working results, without hiding it. */
-#studioYBody .moduleProvenance{margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--line);min-width:0}
-#studioYBody .provenanceBadges{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
 
 /* Compact, aligned transit controls; the reset action only appears when useful. */
 .transitForm{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,.9fr);align-items:start}
@@ -637,3 +635,5 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 #workspace:is(:fullscreen,.anp-fullscreen) :is(.chart,.chart svg),#moduleStudio.studioChartFocus .chartFocus :is(.dialViewport,.dialViewport svg,.chartViewport,.chartZoomSurface,.chartZoomSurface svg){touch-action:none!important}
 
 .developmentRow .developmentStage{font-weight:600;color:var(--text);line-height:1.4}
+
+.developmentRow .developmentSources{grid-column:1/-1;min-width:0;margin-top:4px}.developmentSources summary{cursor:pointer;color:var(--accent);padding:5px 0}.developmentSources p{overflow-wrap:anywhere}

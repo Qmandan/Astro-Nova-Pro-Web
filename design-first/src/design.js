@@ -303,24 +303,17 @@ function prioritizeDial(root){
  styleModuleSections(parent);
 }
 
-// Keep provenance and development status accessible, but below the working results.
-// Reparent the existing mirrored nodes: native bindings and source links remain intact.
-function moveProgramInfo(root){
- const candidates=[...root.children],badgeText=/^(Kısmi kapsam|Bağımsız doğrulama bekliyor)$/i;
- const badges=candidates.filter(n=>n.matches('.warn,.chip')&&badgeText.test(n.textContent.trim()));
- const source=candidates.filter(n=>n.id==='native-ui-sourceProfile'||(n.matches('.note')&&/^Kaynak profili belirlenmedi\./i.test(n.textContent.trim())));
- const extras=[...root.querySelectorAll('details.rcNotes')].filter(n=>{
-   if(n.id==='native-ui-sourceProfile'||n.closest('[hidden]'))return false;
-   const title=n.querySelector(':scope > summary')?.textContent.trim()||'';
-   return /Geliştirme geçmişi|kaynak kontrol örneği/i.test(title);
- });
- // Version and implementation history is metadata; ordinary calculation guidance is not.
- const firstBadge=badges[0],firstNote=firstBadge?.previousElementSibling;
- const development=firstNote?.matches('p')&&(/^(?:R\d+|RC\d+)\s*:|\beklendi\.$/i.test(firstNote.textContent.trim()))?[firstNote]:[];
- if(!badges.length&&!source.length&&!extras.length&&!development.length)return;
- const footer=el('section',null,'moduleProvenance');footer.setAttribute('aria-label','Kaynak ve geliştirme bilgileri');
- if(badges.length){const row=el('div',null,'provenanceBadges');row.append(...badges);footer.append(row)}
- footer.append(...development,...source,...extras);root.append(footer);
+// General development and source-profile status is centralized in Settings.
+// Do not remove native calculation limitations, medical cautions or library content.
+function removeModuleStatus(root){
+ const badgeText=/^(Kısmi kapsam|Bağımsız doğrulama bekliyor)$/i;
+ for(const node of root.querySelectorAll('.warn,.chip,#native-ui-sourceProfile,.note,details.rcNotes')){
+  const title=node.matches('details.rcNotes')?node.querySelector(':scope > summary')?.textContent.trim()||'':'';
+  if((node.matches('.warn,.chip')&&badgeText.test(node.textContent.trim()))||
+    node.id==='native-ui-sourceProfile'||
+    (node.matches('.note')&&/^Kaynak profili belirlenmedi\./i.test(node.textContent.trim()))||
+    /Geliştirme geçmişi/i.test(title))node.remove();
+ }
 }
 
 function mirror(root,dest,variant=''){
@@ -412,7 +405,7 @@ function medProjection(){
    if(start>=0){for(const [i,n] of children.entries()){if(n===notice)continue;if(currentModule==='Mizaç Hesaplama'?i<start:i>=start)n.hidden=true;}}
  }
  for(const b of body.querySelectorAll('[data-jump="12"]'))b.onclick=e=>{e.stopPropagation();safe(()=>openModule('Mizaç Hesaplama'))};
- moveProgramInfo(panel);styleModuleSections(body);restoreProjectedSections(body);
+ removeModuleStatus(panel);styleModuleSections(body);restoreProjectedSections(body);
 }
 function projectElements(){
  const body=$('studioYBody'),root=body.querySelector('#native-ui-elementF'),result=root?.querySelector('[data-result]');if(!result)return;
@@ -569,6 +562,20 @@ function openDevelopment(){
     else if(native.length>1){for(const v of native)card.append(el('small',v.title+' · Aşama '+stageFor([v])+'/4 · '+v.status,'muted'));}
     else card.append(el('small','Bu özelliğe özgü bağımsız yöntem denetimi kaydı henüz burada tanımlı değil.','muted'));
    }
+   if(native.length){
+    const sources=el('details',null,'developmentSources');sources.append(el('summary','Kaynak ve doğrulama'));
+    for(const v of native){
+      if(native.length>1)sources.append(el('h4',v.title));
+      sources.append(el('p',v.status,'muted small'));if(v.note)sources.append(el('p',v.note,'muted small'));
+      for(const profile of v.references||[]){
+        if(profile.separate)sources.append(el('h4',profile.title));
+        sources.append(el('p','Ana kaynak: '+(profile.primary.join(' · ')||'Henüz kabul edilmiş ana kaynak yok')));
+        if(profile.support.length)sources.append(el('p','Karşılaştırma: '+profile.support.join(' · ')));
+        if(profile.rule)sources.append(el('p',profile.rule,'muted small'));
+      }
+    }
+    card.append(sources);
+   }
    list.append(card);
   }
  }count.textContent=total+' modül';};search.oninput=draw;filters.onchange=draw;draw();
@@ -640,7 +647,7 @@ function renderStudio(){
  if(currentPage===11&&$('moduleStudio').open&&$('elementWeights'))elementWeightsOpen=$('elementWeights').open;
  const replaced=mirror(out,$('studioYBody'),currentModule+'|'+currentPage);
  if(replaced){
-  const projection=$('studioYBody').querySelector('#native-ui-out');if(projection)moveProgramInfo(projection);
+  const projection=$('studioYBody').querySelector('#native-ui-out');if(projection)removeModuleStatus(projection);
   if(currentPage===17)prioritizeDial($('studioYBody'));
   if(currentPage===11)projectElements();
   styleModuleSections($('studioYBody'));restoreProjectedSections($('studioYBody'));

@@ -19,7 +19,7 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
   const seen=new Set(),opened=[],partial=[];const screen=()=>page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.screen());
   const studio=page.locator('#moduleStudio');const detail=page.locator('#detail');const person=page.locator('#personEditor');
   let provenanceChecks=0;
-  const checkProvenance=async()=>{const result=await page.evaluate(()=>{const root=document.querySelector('#studioYBody #native-ui-out')||document.querySelector('#studioYBody [data-med-panel]');if(!root)return null;const nodes=[...root.querySelectorAll('.warn,.chip,#native-ui-sourceProfile')].filter(n=>n.id==='native-ui-sourceProfile'||/^(Kısmi kapsam|Bağımsız doğrulama bekliyor)$/i.test(n.textContent.trim()));if(!nodes.length)return null;const footer=root.querySelector(':scope > .moduleProvenance');return {count:nodes.length,valid:!!footer&&root.lastElementChild===footer&&nodes.every(n=>footer.contains(n))}});if(result){assert.ok(result.valid,'source and validation information must follow module results');provenanceChecks++}};
+  const checkProvenance=async()=>{const result=await page.evaluate(()=>{const root=document.querySelector('#studioYBody #native-ui-out')||document.querySelector('#studioYBody [data-med-panel]');if(!root)return null;const native=document.querySelector('#nativeRuntime').contentDocument.getElementById('out');const badges=n=>[...n.querySelectorAll('.warn,.chip')].filter(x=>/^(Kısmi kapsam|Bağımsız doğrulama bekliyor)$/.test(x.textContent.trim())).length;const extra=n=>[...n.querySelectorAll('.note,details.rcNotes')].filter(x=>/^Kaynak profili belirlenmedi\./i.test(x.textContent.trim())||/Geliştirme geçmişi/i.test(x.querySelector(':scope > summary')?.textContent||'')).length;return {original:badges(native)+native.querySelectorAll('#sourceProfile').length+extra(native),visible:badges(root)+root.querySelectorAll('#native-ui-sourceProfile,.moduleProvenance').length+extra(root)}});if(result){assert.equal(result.visible,0,'duplicate development/source status must not remain in module');if(result.original)provenanceChecks++}};
   const closeModal=async()=>{if(await detail.isVisible())await page.locator('#closeDetail').click();if(await person.isVisible())await page.locator('#exitPeople').click();if(await studio.isVisible())await page.locator('#studioYChart').click()};
   for(const [group,tiles] of data.groups)for(const title of tiles){
    console.log('CHECK',group,'/',title);
@@ -43,8 +43,8 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
   }
   assert.equal(opened.length,new Set(opened).size);
   assert.equal(opened.length,103);
-  assert.ok(provenanceChecks>=30,'source placement checked across modules: '+provenanceChecks);
-  console.log('PASS source and validation metadata at the end of '+provenanceChecks+' module routes');
+  assert.ok(provenanceChecks>=30,'centralization checked across modules: '+provenanceChecks);
+  console.log('PASS source and validation metadata removed from working views: '+provenanceChecks+' module routes');
   // Remaining native pages are deliberate home/secondary destinations.
   const coverage=[...new Set([...seen,1,2,3,4,5,10,12,19,20,45,59,60,68])].sort((a,b)=>a-b);
   assert.deepEqual(coverage,Array.from({length:75},(_,i)=>i+1));

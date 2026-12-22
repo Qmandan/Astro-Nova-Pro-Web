@@ -710,6 +710,8 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal(await page.locator('#pwaReleaseControls').isVisible(),false);
   await enter('Ayarlar','Geliştirme Durumu');
   assert.equal(await page.locator('#developmentList .developmentRow').count(),103);
+  const uranianSource=page.locator('[data-module-status="360° Kadran"] .developmentSources');
+  await uranianSource.locator('summary').click();assert.ok((await uranianSource.innerText()).includes('Ana kaynak:'));assert.ok((await uranianSource.innerText()).includes('Witte'));
   assert.ok(await page.locator('#developmentList progress').evaluateAll(nodes=>nodes.every(n=>n.max===4&&n.value>=1&&n.value<=3)));
   await page.getByRole('searchbox',{name:'Geliştirme durumunda modül ara'}).fill('Uranyen');
   assert.ok(await page.locator('#developmentList .developmentRow').count()>0);
