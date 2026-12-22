@@ -673,3 +673,8 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
  #chartWorkControls .person-actions{gap:5px;margin:3px 0}
  #workspace:not(.anp-fullscreen) .chart{margin-top:6px;margin-bottom:6px}
 }
+
+/* Mobile audit: improve standalone form targets, preserve dense technical tables. */
+@media (pointer:coarse){
+ :is(#studioYBody,#detailContent) :is(select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden])):not(table *){min-height:40px;font-size:16px;max-width:100%}
+}
