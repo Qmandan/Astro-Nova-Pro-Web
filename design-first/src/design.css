@@ -660,3 +660,16 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 #detailContent > #prefApply{min-height:44px;margin-top:4px}
 #detail:has(#prefApply) > button:last-child{width:100%;min-height:44px;margin-top:8px}
 #detail:has(#prefApply){max-height:calc(100dvh - 32px);overflow:auto}
+
+/* Compact transit controls without hiding the date entry or clipping the chart. */
+@media(max-width:700px){
+ #chartWorkControls{padding:6px;margin:3px 0}
+ #chartWorkControls summary{font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+ #chartWorkControls .transitForm{gap:5px;margin:5px 0}
+ #chartWorkControls .transitForm label{font-size:12px;gap:3px}
+ #chartWorkControls .transitForm input{min-height:36px;padding:6px;font-size:13px}
+ #chartWorkControls .transitForm .workNotice{font-size:11px;margin:0;padding:3px 0}
+ #chartWorkControls .transitActions button,#chartWorkControls .person-actions button{min-height:36px;padding:6px;font-size:12px}
+ #chartWorkControls .person-actions{gap:5px;margin:3px 0}
+ #workspace:not(.anp-fullscreen) .chart{margin-top:6px;margin-bottom:6px}
+}
