@@ -709,8 +709,8 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#closeDetail').click();
   assert.equal(await page.locator('#pwaReleaseControls').isVisible(),false);
   await enter('Ayarlar','Geliştirme Durumu');
-  assert.ok(await page.locator('#developmentList .developmentRow').count()>80);
-  assert.ok(await page.locator('#developmentList progress').evaluateAll(nodes=>nodes.every(n=>n.value>=25&&n.value<=75)));
+  assert.equal(await page.locator('#developmentList .developmentRow').count(),103);
+  assert.ok(await page.locator('#developmentList progress').evaluateAll(nodes=>nodes.every(n=>n.max===4&&n.value>=1&&n.value<=3)));
   await page.getByRole('searchbox',{name:'Geliştirme durumunda modül ara'}).fill('Uranyen');
   assert.ok(await page.locator('#developmentList .developmentRow').count()>0);
   await page.locator('#closeDetail').click();
@@ -735,7 +735,9 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await enter('Uranyen','Formül atölyesi');
   await page.locator('#native-ui-fnName').fill('Tercih test formülü');
   await page.locator('#native-ui-fnExpr').fill('Orta(Güneş; Ay)');
+  assert.equal(await native.locator('#fnName').inputValue(),'Tercih test formülü');assert.equal(await native.locator('#fnExpr').inputValue(),'Orta(Güneş; Ay)');
   await page.locator('#native-ui-addF').click();
+  assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('anFormula')||'[]').some(x=>x[0]==='Tercih test formülü')),'Formula must be saved: '+await native.locator('#fnPreview').innerText());
   await page.locator('#native-ui-fnSaved').getByText('Tercih test formülü',{exact:true}).waitFor();
   await leave();await enter('Uranyen','Formül atölyesi');
   await page.locator('#native-ui-fnSaved').getByText('Tercih test formülü',{exact:true}).waitFor();

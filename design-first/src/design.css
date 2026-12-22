@@ -632,3 +632,8 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 #workspace:is(:fullscreen,.anp-fullscreen) :is(#offlineStatus,#pwaReleaseControls){display:none!important}
 
 #pwaSettings[hidden]{display:none!important}#pwaSettings{padding:8px 0}#pwaSettings #pwaReleaseControls{justify-content:center} .developmentRow{display:grid;grid-template-columns:1fr auto;gap:5px 10px;padding:10px;border-bottom:1px solid var(--line)}.developmentRow progress,.developmentRow small{grid-column:1/-1;width:100%}.developmentRow progress{accent-color:var(--accent);height:8px}.developmentList h3{margin:16px 0 4px}
+
+/* Fullscreen is a dedicated chart surface: vertical swipes pan a zoomed chart. */
+#workspace:is(:fullscreen,.anp-fullscreen) :is(.chart,.chart svg),#moduleStudio.studioChartFocus .chartFocus :is(.dialViewport,.dialViewport svg,.chartViewport,.chartZoomSurface,.chartZoomSurface svg){touch-action:none!important}
+
+.developmentRow .developmentStage{font-weight:600;color:var(--text);line-height:1.4}

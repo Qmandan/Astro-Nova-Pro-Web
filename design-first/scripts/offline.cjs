@@ -271,6 +271,26 @@ const server=http.createServer((req,res)=>{
   assert.notEqual(await page.locator('#workspace .chart svg').evaluate(e=>e.style.translate),'');
   await page.locator('#zoomReset').click();
   assert.equal(await page.locator('#workspace .chart svg').evaluate(e=>e.style.translate),'');assert.ok(Math.abs((await wheel.boundingBox()).width-originalWidth)<1);
+
+  async function assertFullscreenPan(target){
+   assert.equal(await target.evaluate(e=>getComputedStyle(e).touchAction),'none');
+   const svg=target.locator('svg').first(),b=await target.boundingBox();
+   assert.ok(b.width>100&&b.height>100);
+   const before=await svg.boundingBox(),x=Math.round(b.x+b.width/2),y=Math.round(b.y+b.height/2);
+   async function swipe(dx,dy){
+    if(webKit){
+     for(const [type,points] of [['touchstart',[[x,y]]],['touchmove',[[x+dx,y+dy]]],['touchend',[]]])await target.evaluate((host,{type,points})=>{const e=new Event(type,{bubbles:true,cancelable:true});Object.defineProperty(e,'touches',{value:points.map(([clientX,clientY])=>({clientX,clientY}))});host.dispatchEvent(e)},{type,points});
+    }else{
+     const cdp=await context.newCDPSession(page);
+     try{await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});for(let i=1;i<=6;i++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+Math.round(dx*i/6),y:y+Math.round(dy*i/6)}]});await page.waitForTimeout(18)}await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}finally{await cdp.detach()}
+    }
+    await page.waitForTimeout(50);
+   }
+   await swipe(0,-35);const up=await svg.boundingBox();assert.ok(up.y<before.y-10,'fullscreen vertical pan must move the chart upward');
+   await swipe(35,0);const right=await svg.boundingBox();assert.ok(right.x>up.x+10,'fullscreen horizontal pan must move the chart right');
+   await swipe(0,35);const down=await svg.boundingBox();assert.ok(down.y>right.y+10,'fullscreen vertical pan must move the chart downward');
+   assert.ok(Math.abs(down.width-before.width)<2,'panning must preserve zoom');
+  }
   for(const scale of ['360° Kadran','90° Kadran','45° Kadran','22.5° Kadran']){
    await enter('Uranyen',scale);
    const dial=page.locator('#studioYBody .dialViewport'),svg=dial.locator('svg');
@@ -285,6 +305,7 @@ const server=http.createServer((req,res)=>{
     await controls.getByRole('button',{name:'Tam ekran',exact:true}).click();
     assert.ok(await page.locator('#moduleStudio.studioChartFocus .chartFocus').isVisible());
     const focus=await dial.boundingBox();assert.ok(focus.y>=-1&&focus.y+focus.height<=await page.evaluate(()=>innerHeight)+1);
+    await controls.getByRole('button',{name:'Yakınlaştır',exact:true}).click();await controls.getByRole('button',{name:'Yakınlaştır',exact:true}).click();await assertFullscreenPan(dial);await controls.getByRole('button',{name:'Sığdır',exact:true}).click();
     await controls.getByRole('button',{name:'Tam ekrandan çık',exact:true}).click();
     assert.equal(await page.locator('#moduleStudio.studioChartFocus').count(),0);
     await controls.getByRole('button',{name:'Harita görünümü',exact:true}).click();
@@ -341,6 +362,7 @@ const server=http.createServer((req,res)=>{
   await page.setViewportSize({width:390,height:844});
   await assertChartSwipe('#workspace .chart','#workspace');
   await page.locator('#zoomIn').click();await assertChartSwipe('#workspace .chart','#workspace');await page.locator('#zoomReset').click();
+  await page.locator('#chartFullscreen').click();await page.locator('#workspace.anp-fullscreen').waitFor();await page.locator('#zoomIn').click();await page.locator('#zoomIn').click();await assertFullscreenPan(page.locator('#workspace .chart'));await page.locator('#chartFullscreen').click();await page.locator('#workspace:not(.anp-fullscreen)').waitFor();
   await enter('Uranyen','45° Kadran');
   await assertChartSwipe('#studioYBody .dialViewport','#studioYBody');
   await page.locator('#studioYChart').click();
@@ -360,6 +382,7 @@ const server=http.createServer((req,res)=>{
    await bar.getByRole('button',{name:'Tam ekran',exact:true}).click();
    assert.ok(await page.locator('#moduleStudio.studioChartFocus .chartFocus').isVisible());
    assert.equal(await viewport.getAttribute('data-zoom'),'1.25');
+   await assertFullscreenPan(viewport);
    await bar.getByRole('button',{name:'Tam ekrandan çık',exact:true}).click();
    assert.equal(await page.locator('#moduleStudio.studioChartFocus').count(),0);
    await bar.getByRole('button',{name:'Sığdır',exact:true}).click();

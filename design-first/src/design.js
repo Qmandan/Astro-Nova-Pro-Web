@@ -25,7 +25,7 @@ let pinch=null,pinchFrame=0,pinchValue=1,drag=null,panX=0,panY=0;
 function applyPan(){const svg=chart.querySelector('svg');if(!svg)return;const z=visualZoom,limitX=chart.clientWidth*Math.max(0,z-1)/2,limitY=chart.clientHeight*Math.max(0,z-1)/2;panX=Math.max(-limitX,Math.min(limitX,panX));panY=Math.max(-limitY,Math.min(limitY,panY));chart.dataset.zoom=String(z);if(z===1&&!panX&&!panY){const original=nativeDoc().querySelector('#wheel svg');const style=original?.getAttribute('style');if(style==null)svg.removeAttribute('style');else if(svg.getAttribute('style')!==style)svg.setAttribute('style',style);return}if(z!==1)svg.style.scale=String(z);else svg.style.removeProperty('scale');if(panX||panY)svg.style.translate=panX+'px '+panY+'px';else{svg.style.removeProperty('translate');if(!svg.getAttribute('style'))svg.removeAttribute('style')}}
 const touchDistance=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
 chart.addEventListener('touchstart',e=>{if(!apiReady)return;if(e.touches.length===2){e.preventDefault();drag=null;pinch={distance:touchDistance(e),zoom:visualZoom};ignoreChartClick=Date.now()+500;}else if(e.touches.length===1&&visualZoom>1){drag={x:e.touches[0].clientX,y:e.touches[0].clientY,px:panX,py:panY}}},{passive:false});
-chart.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();pinchValue=pinch.zoom*touchDistance(e)/Math.max(1,pinch.distance);ignoreChartClick=Date.now()+500;if(!pinchFrame)pinchFrame=requestAnimationFrame(()=>{pinchFrame=0;changeZoom(pinchValue)})}else if(drag&&e.touches.length===1){const dx=e.touches[0].clientX-drag.x,dy=e.touches[0].clientY-drag.y;if(!drag.axis){if(Math.hypot(dx,dy)<6)return;drag.axis=Math.abs(dy)>Math.abs(dx)?'vertical':'pan'}if(drag.axis==='vertical')return;if(e.cancelable)e.preventDefault();panX=drag.px+dx;panY=drag.py+dy;applyPan();ignoreChartClick=Date.now()+500}},{passive:false});
+chart.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();pinchValue=pinch.zoom*touchDistance(e)/Math.max(1,pinch.distance);ignoreChartClick=Date.now()+500;if(!pinchFrame)pinchFrame=requestAnimationFrame(()=>{pinchFrame=0;changeZoom(pinchValue)})}else if(drag&&e.touches.length===1){const dx=e.touches[0].clientX-drag.x,dy=e.touches[0].clientY-drag.y;if(!drag.axis){if(Math.hypot(dx,dy)<6)return;drag.axis=!$('workspace').classList.contains('anp-fullscreen')&&!document.fullscreenElement&&Math.abs(dy)>Math.abs(dx)?'vertical':'pan'}if(drag.axis==='vertical')return;if(e.cancelable)e.preventDefault();panX=drag.px+dx;panY=drag.py+dy;applyPan();ignoreChartClick=Date.now()+500}},{passive:false});
 for(const type of ['touchend','touchcancel'])chart.addEventListener(type,e=>{if(e.touches.length<2)pinch=null;drag=null});
 
 function dateTimeKind(input){
@@ -212,7 +212,7 @@ function setupDialViewport(svg){
  const zoom=v=>{z=Math.max(.7,Math.min(5,v));if(z<=1)x=y=0;apply()};
  const bar=el('div',null,'tabs');for(const [label,fn,aria] of [['−',()=>zoom(z-.25),'Uzaklaştır'],['Sığdır',()=>zoom(1),'Sığdır'],['+',()=>zoom(z+.25),'Yakınlaştır']]){const b=button(label,fn);b.setAttribute('aria-label',aria);bar.append(b)}host.after(bar);addStudioChartControls(host,bar,'dial');
  host.addEventListener('touchstart',e=>{if(e.touches.length===2){e.preventDefault();drag=null;start={d:touchDistance(e),z}}else if(e.touches.length===1&&z>1)drag={x:e.touches[0].clientX,y:e.touches[0].clientY,px:x,py:y}},{passive:false});
- host.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();z=Math.max(.7,Math.min(5,start.z*touchDistance(e)/Math.max(1,start.d)));if(z<=1)x=y=0;schedule()}else if(drag&&e.touches.length===1){const dx=e.touches[0].clientX-drag.x,dy=e.touches[0].clientY-drag.y;if(!drag.axis){if(Math.hypot(dx,dy)<6)return;drag.axis=Math.abs(dy)>Math.abs(dx)?'vertical':'pan'}if(drag.axis==='vertical')return;if(e.cancelable)e.preventDefault();x=drag.px+dx;y=drag.py+dy;schedule()}},{passive:false});
+ host.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();z=Math.max(.7,Math.min(5,start.z*touchDistance(e)/Math.max(1,start.d)));if(z<=1)x=y=0;schedule()}else if(drag&&e.touches.length===1){const dx=e.touches[0].clientX-drag.x,dy=e.touches[0].clientY-drag.y;if(!drag.axis){if(Math.hypot(dx,dy)<6)return;drag.axis=!host.closest('.chartFocus')&&Math.abs(dy)>Math.abs(dx)?'vertical':'pan'}if(drag.axis==='vertical')return;if(e.cancelable)e.preventDefault();x=drag.px+dx;y=drag.py+dy;schedule()}},{passive:false});
  for(const type of ['touchend','touchcancel'])host.addEventListener(type,()=>{flush();start=drag=null});apply();
 }
 
@@ -245,7 +245,7 @@ function setupStackViewport(svg,index,previous){
  },{passive:false});
  host.addEventListener('touchmove',e=>{
   if(pinch&&e.touches.length===2){if(e.cancelable)e.preventDefault();z=Math.max(.7,Math.min(5,pinch.z*touchDistance(e)/Math.max(1,pinch.d)));if(z<=1)x=y=0;ignoreUntil=Date.now()+500;schedule()}
-  else if(drag&&e.touches.length===1){const dx=e.touches[0].clientX-drag.x,dy=e.touches[0].clientY-drag.y;if(!drag.axis){if(Math.hypot(dx,dy)<6)return;drag.axis=Math.abs(dy)>Math.abs(dx)?'vertical':'pan'}if(drag.axis==='vertical')return;if(e.cancelable)e.preventDefault();x=drag.px+dx;y=drag.py+dy;ignoreUntil=Date.now()+500;schedule()}
+  else if(drag&&e.touches.length===1){const dx=e.touches[0].clientX-drag.x,dy=e.touches[0].clientY-drag.y;if(!drag.axis){if(Math.hypot(dx,dy)<6)return;drag.axis=!host.closest('.chartFocus')&&Math.abs(dy)>Math.abs(dx)?'vertical':'pan'}if(drag.axis==='vertical')return;if(e.cancelable)e.preventDefault();x=drag.px+dx;y=drag.py+dy;ignoreUntil=Date.now()+500;schedule()}
  },{passive:false});
  for(const type of ['touchend','touchcancel'])host.addEventListener(type,()=>{if(paint){cancelAnimationFrame(paint);paint=0}if(host.isConnected)apply();pinch=drag=null});
  host.addEventListener('click',e=>{if(Date.now()<ignoreUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
@@ -354,7 +354,19 @@ function mirror(root,dest,variant=''){
 }
 function mirrorForms(e){
  const src=mirrorMap.get(e.target);if(!src)return;const win=frame.contentWindow;
- if(e.type==='input'||e.type==='change'){if(e.target.type==='file'){try{const files=new win.DataTransfer();for(const f of e.target.files)files.items.add(f);src.files=files.files}catch(err){fail(err);return}}else {src.value=e.target.value;if('checked'in src)src.checked=e.target.checked}src.dispatchEvent(new win.Event(e.type,{bubbles:true,cancelable:true}));}
+ if(e.type==='input'||e.type==='change'){
+  // Formula preview updates are synchronous and must not rebuild the text
+  // fields on blur before the Save button receives its click.
+  if(currentPage===7&&['fnName','fnExpr'].includes(src.id)){
+    const dest=$('studioYBody'),cached=mirrorCache.get(dest),root=nativeDoc().getElementById('out'),before=root?.outerHTML;
+    src.value=e.target.value;src.dispatchEvent(new win.Event(e.type,{bubbles:true,cancelable:true}));
+    if(cached?.root===root&&cached.markup===before&&cached.wrapper.parentNode===dest){
+      const preview=root.querySelector('#fnPreview'),visible=dest.querySelector('#native-ui-fnPreview');
+      if(preview&&visible){visible.className=preview.className;visible.innerHTML=preview.innerHTML;cached.markup=root.outerHTML;cached.sources=[root,...root.querySelectorAll('*')];return}
+    }
+    scheduleNativeSync();return;
+  }
+  if(e.target.type==='file'){try{const files=new win.DataTransfer();for(const f of e.target.files)files.items.add(f);src.files=files.files}catch(err){fail(err);return}}else {src.value=e.target.value;if('checked'in src)src.checked=e.target.checked}src.dispatchEvent(new win.Event(e.type,{bubbles:true,cancelable:true}));}
  else if(e.type==='click'){
   if(e.target.closest('summary')){const summary=e.target.closest('summary'),nativeSummary=mirrorMap.get(summary);if(nativeSummary){e.preventDefault();nativeSummary.click();scheduleNativeSync(30)}return}
   const anchor=e.target.closest('a[href]');if(anchor){const original=mirrorMap.get(anchor);if(original&&/^https?:$/i.test(original.protocol)){anchor.href=original.href;anchor.target='_blank';anchor.rel='noopener noreferrer';return}}
@@ -533,13 +545,33 @@ function openDefaultSettings(){
 }
 function openDevelopment(){
  const d=detailForm('Geliştirme Durumu'),info=api().moduleDevelopment(),byId=new Map(info.map(v=>[v.page,v]));
- d.append(el('p','Aşama ölçütü: çalışan modül %25, ana kaynak tanımlı %25, belgelenmiş yöntem/sayısal denetim %25, bağımsız tam kabul %25. Yüzde bir kontrol listesi puanıdır; kesin tamamlanma veya bilimsel doğruluk oranı değildir.','muted'));
- const search=el('input');search.type='search';search.placeholder='Modül ara';search.setAttribute('aria-label','Geliştirme durumunda modül ara');const list=el('div',null,'developmentList');list.id='developmentList';d.append(search,list);
- const draw=()=>{list.replaceChildren();const q=norm(search.value);for(const [group,,items] of groups){if(group==='Ayarlar')continue;const rows=items.filter(([,name])=>norm(group+' '+name).includes(q));if(!rows.length)continue;list.append(el('h3',group));for(const [,name] of rows){const ids=routes[name]||[],native=ids.map(n=>byId.get(n)).filter(Boolean),admin=group==='Kişiler'||name==='Formül atölyesi'||name==='Kaynaklar';const card=el('article',null,'developmentRow'),title=el('strong',name);card.append(title);
-   if(admin)card.append(el('small','Kullanım / yönetim özelliği · yöntem yüzdesi uygulanmaz','muted'));
-   else {const source=native.length>0&&native.every(v=>v.source),evidence=native.length>0&&native.every(v=>v.evidence),pct=25+(source?25:0)+(evidence?25:0);const progress=el('progress');progress.max=100;progress.value=pct;progress.setAttribute('aria-label',name+' aşama puanı');card.append(el('span','%'+pct),progress,el('small',native.some(v=>v.partial)?'Kısmi kapsam · bağımsız tam kabul açık':'Bağımsız tam kabul açık','muted'));if(native.length)card.append(el('small',[...new Set(native.map(v=>v.status))].join(' · '),'muted'));}
+ d.append(el('p','Her modül ayrı listelenir. Yüzde, belgelenmiş dört geliştirme aşamasının puanıdır; doğruluk oranı değildir. Aynı hesap motorunu kullanan modüller aynı kaynak kanıtını paylaşabilir.','muted'));
+ const search=el('input');search.type='search';search.placeholder='Modül ara';search.setAttribute('aria-label','Geliştirme durumunda modül ara');
+ const filters=el('select');filters.setAttribute('aria-label','Modül aşamasına göre filtrele');for(const [v,n] of [['all','Bütün aşamalar'],['1','1 · Geliştirildi'],['2','2 · Ana kaynak tanımlı'],['3','3 · Kısmi denetim'],['admin','Yönetim / kullanıcı tanımlı']])filters.append(new Option(n,v));
+ const list=el('div',null,'developmentList');list.id='developmentList';const count=el('small','','muted');
+ d.append(search,filters,count,list);
+ const stageFor=records=>{const source=records.length>0&&records.every(v=>v.source),evidence=source&&records.every(v=>v.evidence);return evidence?3:source?2:1};
+ const stages=['','Geliştirildi · kaynak kabulü bekliyor','Ana kaynak tanımlı · yöntem denetimi bekliyor','Belgelenmiş kısmi denetim · bağımsız tam kabul bekliyor'];
+ const progressFor=(name,stage)=>{const p=el('progress');p.max=4;p.value=stage;p.setAttribute('aria-label',name+' geliştirme aşaması '+stage+'/4');return p};
+ const draw=()=>{list.replaceChildren();const q=norm(search.value);let total=0;
+ for(const [group,,items] of groups){
+  const heading=el('h3',group);let groupRows=0;
+  for(const [,name] of items){
+   if(!norm(group+' '+name).includes(q))continue;
+   const ids=routes[name]||[],native=ids.map(n=>byId.get(n)).filter(Boolean),admin=group==='Kişiler'||group==='Ayarlar'||name==='Formül atölyesi'||name==='Kaynaklar';
+   const stage=admin?'admin':String(stageFor(native));if(filters.value!=='all'&&filters.value!==stage)continue;
+   if(!groupRows++)list.append(heading);total++;
+   const card=el('article',null,'developmentRow');card.dataset.moduleStatus=name;card.dataset.stage=stage;card.append(el('strong',name));
+   if(admin){card.append(el('small',name==='Formül atölyesi'?'Çalışıyor · kişisel formüllerin geçerliliği kullanıcı formülüne bağlı':'Çalışıyor · yöntem doğrulama yüzdesi uygulanmaz','muted'));}
+   else{const n=Number(stage);card.append(el('span','%'+n*25),el('small','Aşama '+n+' / 4 · '+stages[n],'developmentStage'),progressFor(name,n));
+    if(native.some(v=>v.partial))card.append(el('small','Kapsam: kısmi','muted'));
+    if(native.length===1)card.append(el('small','Kaynak durumu: '+native[0].status,'muted'));
+    else if(native.length>1){for(const v of native)card.append(el('small',v.title+' · Aşama '+stageFor([v])+'/4 · '+v.status,'muted'));}
+    else card.append(el('small','Bu özelliğe özgü bağımsız yöntem denetimi kaydı henüz burada tanımlı değil.','muted'));
+   }
    list.append(card);
- }}};search.oninput=draw;draw();
+  }
+ }count.textContent=total+' modül';};search.oninput=draw;filters.onchange=draw;draw();
 }
 
 function mountStudioOptions(tools,controls){
