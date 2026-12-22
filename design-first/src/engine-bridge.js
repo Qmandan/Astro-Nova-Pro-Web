@@ -5,10 +5,36 @@
   let previousStation=null, previousDetail=null;
   const choose = (m) => { requireReady(); openStudio(false); mode=m; zoom=1; render(); };
   const openPage = i => { requireReady(); if ($("studio").hidden) { page=i; openStudio(true); } else go(i); };
+  // Redraw only the chart SVG in open ring studies; retain ring order and animation state.
+  function refreshStudyView(){
+    if($("studio").hidden)return;
+    for(const root of $("out").querySelectorAll(".stack[data-views][data-order]")){
+      const views=JSON.parse(decodeURIComponent(root.dataset.views));
+      const layers=root.dataset.order.split(",").map(k=>views[Number(k)]);
+      const host=root.querySelector(".stackImg");
+      if(host&&layers.every(Boolean)){host.innerHTML=svgLayers(layers,range(11),{aspect:true,orb,labels:true});r40MountStack(root);}
+    }
+  }
+  function resetChartAppearance(){
+    drawOptions={...drawOptions,aspect:true,labels:true,cusps:true};
+    for(const el of viewInputs)if(!el.dataset.vp.startsWith("hide"))delete drawOptions[el.dataset.vp];
+    Object.assign(drawOptions,{aspect:true,labels:true,cusps:true});
+    delete drawOptions.rounded;delete drawOptions.lastDeg;delete drawOptions.lastMin;
+    layerKeys=layerKeys.filter(k=>!["hideHouses","hideAxes"].includes(k));
+    applyView();refreshStudyView();
+  }
+  const dialFields={degree:"Cisim derecesi",minute:"Cisim dakikası",sym:"Simgeler",ruler:"Ölçek sayıları",ticks:"Ölçek çizgileri",link:"Kılavuz çizgileri",focus:"Odak ekseni",hits:"Orta nokta işaretleri",center:"Merkez bilgisi"};
+  function setDialAppearance(key,value){
+    if(page!==17||$("studio").hidden)throw Error("Kadran açık değil.");
+    if(key==="reset"){drawOptions.dial={};const prefs=savedPrefs();if(prefs[17]){prefs[17].dialView={};localStorage.setItem(preferenceKey,JSON.stringify(prefs));}}
+    else if(key==="clockwise"||Object.hasOwn(dialFields,key))drawOptions.dial={...drawOptions.dial,[key]:!!value};
+    else throw Error("Kadran seçeneği bulunamadı.");
+    localStorage.setItem("anChartView",JSON.stringify(drawOptions));study();
+  }
   const setView = (key, checked) => {
     const el = viewInputs.find(x=>x.dataset.vp===key);
     if (!el) throw Error("Görünüm seçeneği bulunamadı.");
-    el.checked=checked; el.dispatchEvent(new Event("change",{bubbles:true}));
+    el.checked=checked; el.dispatchEvent(new Event("change",{bubbles:true}));refreshStudyView();
   };
   // Design-only metadata extends the original native record; the ephemeris is untouched.
   let activePersonId=null;
@@ -284,8 +310,11 @@
     resetLayers:()=>{$("layersReset").click();},
     view:()=>{syncView();return viewGroups.map(([title,values])=>({title,entries:Object.entries(values).map(([key,name])=>({key,name,checked:viewInputs.find(x=>x.dataset.vp===key)?.checked}))}));},
     setView,
+    resetChartAppearance,
+    dialAppearance:()=>({clockwise:drawOptions.dial?.clockwise===true,entries:Object.entries(dialFields).map(([key,name])=>({key,name,checked:drawOptions.dial?.[key]??!["degree","minute"].includes(key)}))}),
+    setDialAppearance,
     resetView:()=>{$("viewReset").click();}, minute:()=> $("minuteRule").value,
-    setMinute:value=>{$("minuteRule").value=value;$("minuteRule").dispatchEvent(new Event("change",{bubbles:true}));},
+    setMinute:value=>{$("minuteRule").value=value;$("minuteRule").dispatchEvent(new Event("change",{bubbles:true}));refreshStudyView();},
     exportChart:()=> $("svgExport").click(),
     inspect:i=>inspectPoint(i),
     chartData:()=>{requireReady();const a=active();return names.slice(0,11).map((name,i)=>({name,glyph:glyph[i],index:i,position:a[i]?pos(a[i][0]):"—",checked:!layerKeys.includes("hide"+i)}));},

@@ -180,25 +180,49 @@ function toggleStudioChartFocus(root){
  if(studioChartFocus===root.dataset.focusKey){closeStudioChartFocus();return}
  closeStudioChartFocus();studioChartScroll=$('studioYBody').scrollTop;studioChartFocus=root.dataset.focusKey;restoreStudioChartFocus();
 }
-function showStudioChartDisplay(host){
- const content=detailForm('Harita görünümü'),row=el('div',null,'person-actions');
- for(const [mode,title] of [['dark','Koyu'],['light','Açık']]){
-  const b=button(title,()=>{setTheme(mode);for(const item of row.children)item.classList.toggle('active',item===b)});
-  b.classList.toggle('active',document.body.classList.contains('light')===(mode==='light'));row.append(b)
+// A single chart-appearance dialog; show only options consumed by the current renderer.
+function showChartDisplay(host=null){
+ const key=host?.closest('.chartControlFrame')?.dataset.focusKey;
+ const resolveHost=()=>key?[...$('studioYBody').querySelectorAll('.chartControlFrame')].find(x=>x.dataset.focusKey===key)?.querySelector('.chartViewport,.dialViewport'):null;
+ const type=!host?'main':host.classList.contains('dialViewport')?'dial':host.closest('.stack[data-views]')?'ring':'special';
+ const content=detailForm('Harita görünümü');content.classList.add('chartAppearance');
+ const getSvg=()=>type==='main'?nativeDoc().querySelector('#wheel svg'):resolveHost()?.querySelector('svg');
+ const redraw=()=>{if(type==='main')refreshChart();else renderStudio()};
+ const ringKeys=new Set(['glyphs','deg','min','sign','retro','ticks','guides','degreeRuler','hideHouses','hideAxes','hLines','hNums','axes','axisNames','rim','cusps','rimDeg','rimMin','rimSign','aspect','a60','a90','a120','a180']);
+ const sections=el('div',null,'appearanceSections');content.append(sections);
+ const group=(name,entries,apply)=>{
+  if(!entries.length)return;
+  const section=el('details',null,'appearanceGroup');section.append(el('summary',name));
+  for(const entry of entries){const l=el('label',null,'optionRow'),input=el('input');input.type='checkbox';input.checked=entry.checked;input.dataset.viewKey=entry.key;input.onchange=()=>safe(()=>{apply(entry.key,input.checked);redraw();sync()});l.append(input,el('span',entry.name));section.append(l)}
+  sections.append(section);
+ };
+ const groups=()=>api().view();
+ const sync=()=>{const entries=type==='dial'?api().dialAppearance().entries:groups().flatMap(g=>g.entries);for(const input of sections.querySelectorAll('[data-view-key]')){const entry=entries.find(e=>e.key===input.dataset.viewKey);if(entry)input.checked=entry.checked}if(minute)minute.value=api().minute();if(direction)direction.value=api().dialAppearance().clockwise?'cw':'ccw'};
+ let minute=null,direction=null;
+ if(type==='main'||type==='ring'){
+  const isRing=type==='ring'||[2,4].includes(api().screen().mode);
+  for(const g of groups())group(g.title,g.entries.filter(e=>!isRing||ringKeys.has(e.key)),api().setView);
+  const l=el('label','Derece-dakika gösterimi');minute=el('select');for(const [v,t] of [['floor','Tamamlanan dakika'],['nearest','En yakın dakika (burç içi)']]){const option=el('option',t);option.value=v;minute.append(option)}minute.value=api().minute();minute.onchange=()=>safe(()=>{api().setMinute(minute.value);redraw()});l.append(minute);sections.append(l)
+ }else if(type==='dial'){
+  const entries=api().dialAppearance().entries;
+  for(const [title,keys] of [['Cisim etiketleri',['sym','degree','minute']],['Kadran ölçeği',['ruler','ticks']],['Kılavuz ve odak',['link','focus','hits','center']]])group(title,entries.filter(e=>keys.includes(e.key)),api().setDialAppearance);
+  const l=el('label','Derecelendirme yönü');direction=el('select');for(const [v,t] of [['ccw','Saat yönünün tersine'],['cw','Saat yönünde']]){const option=el('option',t);option.value=v;direction.append(option)}direction.value=api().dialAppearance().clockwise?'cw':'ccw';direction.onchange=()=>safe(()=>{api().setDialAppearance('clockwise',direction.value==='cw');redraw()});l.append(direction);sections.append(l)
  }
- content.append(el('strong','Tema'),row);
- const jump=(target,open)=>{if(!target)return;$('detail').close();closeStudioChartFocus();if(open)open();requestAnimationFrame(()=>{if(target.isConnected)target.scrollIntoView({block:'start'})})};
- const dial=$('studioYBody').querySelector('.anpDialSettings');
- if(host.classList.contains('dialViewport')&&dial)content.append(button('Kadran gösterim ayarları',()=>jump(dial,()=>{dial.open=true})));
- const stack=host.closest('.stack'),tracks=stack?.querySelector('.tracks'),shape=stack?.querySelector('.r40Panel');
- if(tracks)content.append(button('Halka seçimi',()=>jump(tracks)));
- if(shape&&shape.textContent.trim())content.append(button('Açı kalıpları ve harita şekilleri',()=>jump(shape)));
+ if(sections.firstElementChild?.tagName==='DETAILS')sections.firstElementChild.open=true;
+ if(type!=='special')content.append(button('Görünümü varsayılana döndür',()=>safe(()=>{if(!confirm('Harita görünümü varsayılana dönsün mü?'))return;if(type==='dial')api().setDialAppearance('reset',false);else api().resetChartAppearance();redraw();sync()})));
+ const jump=(selector,open)=>{const stack=resolveHost()?.closest('.stack'),target=stack?.querySelector(selector);if(!target)return;$('detail').close();closeStudioChartFocus();if(open)open(target);requestAnimationFrame(()=>{if(target.isConnected)target.scrollIntoView({block:'start'})})};
+ if(host?.closest('.stack')?.querySelector('.tracks'))content.append(button('Halka seçimi',()=>jump('.tracks')));
+ if(host?.closest('.stack')?.querySelector('.r40Panel')?.textContent.trim())content.append(button('Açı kalıpları ve harita şekilleri',()=>jump('.r40Panel')));
+ const exports=el('details',null,'appearanceGroup');exports.append(el('summary','Harita görselini dışa aktar'),button('Harita Görselini Dışa Aktar (SVG)',()=>safe(()=>{if(type==='main')api().exportChart();else exportChartSvg(getSvg())})),button('PNG olarak dışa aktar',()=>exportPng(getSvg())));content.append(exports);
+}
+function exportChartSvg(source){
+ if(!source)throw Error('Harita hazır değil.');const svg=source.cloneNode(true);svg.setAttribute('xmlns','http://www.w3.org/2000/svg');svg.removeAttribute('style');const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml;charset=utf-8'})),a=el('a');a.href=url;a.download='AstroNova-harita.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 function addStudioChartControls(host,bar,key){
  const root=el('div',null,'chartControlFrame');root.dataset.focusKey=currentModule+'|'+currentPage+'|'+key;host.before(root);root.append(host,bar);
  bar.classList.add('sharedChartControls');bar.setAttribute('aria-label','Harita kontrolleri');
  const full=button('⛶',()=>toggleStudioChartFocus(root),'studyFullscreen');full.setAttribute('aria-label','Tam ekran');full.title='Tam ekran';full.setAttribute('aria-pressed','false');
- const display=button('Gösterim',()=>showStudioChartDisplay(host),'studyDisplay');display.setAttribute('aria-label','Harita görünümü');
+ const display=button('Harita görünümü',()=>safe(()=>showChartDisplay(host)),'studyDisplay');display.setAttribute('aria-label','Harita görünümü');
  bar.append(full,display);
 }
 
@@ -648,7 +672,7 @@ function renderStudio(){
  const replaced=mirror(out,$('studioYBody'),currentModule+'|'+currentPage);
  if(replaced){
   const projection=$('studioYBody').querySelector('#native-ui-out');if(projection)removeModuleStatus(projection);
-  if(currentPage===17)prioritizeDial($('studioYBody'));
+  if(currentPage===17){prioritizeDial($('studioYBody'));if(currentModule!=='Katmanlar')$('studioYBody').querySelector('#native-ui-dialView')?.remove();}
   if(currentPage===11)projectElements();
   styleModuleSections($('studioYBody'));restoreProjectedSections($('studioYBody'));
  }
@@ -692,12 +716,12 @@ function openModule(title){
  else {api().openPage(currentPage);if(currentPage===17)firstStudioFocus=uranianFocus[title]||'';if(currentPage===43)firstStudioFocus=traditionalFocus[title]||'';}
  applySavedModule();renderStudyToolbar(true);renderStudio();showStudio();
 }
-function detailForm(title){$('pwaSettings').hidden=true;delete $('detail').dataset.nativeModal;$('detailTitle').textContent=title;const d=$('detailContent');d.replaceChildren();if(!$('detail').open)$('detail').showModal();return d}
+function detailForm(title){$('pwaSettings').hidden=true;delete $('detail').dataset.nativeModal;$('detailTitle').textContent=title;const d=$('detailContent');d.classList.remove('chartAppearance');d.replaceChildren();if(!$('detail').open)$('detail').showModal();return d}
 function openPreferences(title,keys){const d=detailForm(title),f=nativeDoc().getElementById('f'),selects=[];for(const key of keys){const s=f.elements[key];if(!s)continue;const l=el('label',s.closest('label')?.childNodes[0]?.textContent||key),c=s.cloneNode(true);c.id='pref-'+key;c.removeAttribute('name');c.value=s.value;l.append(c);d.append(l);selects.push([key,c])}const apply=button('Uygula',()=>safe(()=>{if(!api().setPreferences(Object.fromEntries(selects.map(([k,c])=>[k,c.value]))))throw Error('Hesaplama başarısız');activeSlot();$('detail').close();refreshChart();renderAnalysis()}));apply.id='prefApply';d.append(apply)}
 function openOrbSettings(){const d=detailForm('Orb Ayarları'),o=api().orbPrefs(),f=el('form',null,'workForm'),inputs={};for(const [key,title] of [['chart','Harita açı orbu (°)'],['study','Analiz başlangıç orbu (°)']]){const l=el('label',title),c=el('input');c.id=key+'Orb';c.type='number';c.min=0;c.max=15;c.step=.1;c.required=true;c.value=o[key];inputs[key]=c;l.append(c);f.append(l)}const apply=el('button','Kaydet');apply.id='orbSave';apply.type='submit';const reset=button('Varsayılana dön',()=>{inputs.chart.value=6;inputs.study.value=1});reset.id='orbReset';f.append(el('p','Medikal analizlerin kendi orb ayarları ayrıdır.','muted small'),apply,reset);f.onsubmit=e=>{e.preventDefault();safe(()=>{api().setOrbPrefs(+inputs.chart.value,+inputs.study.value);$('detail').close();refreshChart();renderAnalysis()})};d.append(f)}
 function openAppearance(){const d=detailForm('Uygulama Görünümü'),row=el('div',null,'person-actions');for(const [mode,title] of [['dark','Koyu'],['light','Açık']]){const b=button(title,()=>{setTheme(mode);openAppearance()});b.id='theme-'+mode;b.classList.toggle('active',document.body.classList.contains('light')===(mode==='light'));row.append(b)}d.append(row)}
-async function exportPng(){
- try{const svg=nativeDoc().querySelector('#wheel svg')?.cloneNode(true);if(!svg)throw Error('Harita hazır değil.');svg.setAttribute('xmlns','http://www.w3.org/2000/svg');const box=svg.viewBox.baseVal,w=box.width||640,h=box.height||640;const scale=1600/Math.max(w,h),canvas=document.createElement('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);svg.setAttribute('width',canvas.width);svg.setAttribute('height',canvas.height);svg.removeAttribute('style');const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml;charset=utf-8'}));try{const img=new Image();img.src=url;await img.decode();canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('PNG oluşturulamadı.');const link=el('a'),out=URL.createObjectURL(blob);link.href=out;link.download='AstroNova-harita.png';link.click();setTimeout(()=>URL.revokeObjectURL(out),1500)}finally{URL.revokeObjectURL(url)}}catch(e){fail(e)}
+async function exportPng(source=nativeDoc().querySelector('#wheel svg')){
+ try{const svg=source?.cloneNode(true);if(!svg)throw Error('Harita hazır değil.');svg.setAttribute('xmlns','http://www.w3.org/2000/svg');const box=svg.viewBox.baseVal,w=box.width||640,h=box.height||640;const scale=1600/Math.max(w,h),canvas=document.createElement('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);svg.setAttribute('width',canvas.width);svg.setAttribute('height',canvas.height);svg.removeAttribute('style');const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml;charset=utf-8'}));try{const img=new Image();img.src=url;await img.decode();canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('PNG oluşturulamadı.');const link=el('a'),out=URL.createObjectURL(blob);link.href=out;link.download='AstroNova-harita.png';link.click();setTimeout(()=>URL.revokeObjectURL(out),1500)}finally{URL.revokeObjectURL(url)}}catch(e){fail(e)}
 }
 function downloadJSON(data,filename){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function openTransfer(full=false){
@@ -756,7 +780,7 @@ function settingsRow(data,fn){const l=el('label',null,'optionRow'),c=el('input')
 function categories(){if(currentSettings==='Astrolojik Göstergeler'){const a=api().layers();a[0].title='Gezegenler ve Ay düğümü';return a}return [{title:'Görünüm',entries:[{key:'aspect',name:'Açı çizgileri'},{key:'hLines',name:'Ev çizgileri'},{key:'deg',name:'Gösterge dereceleri'}].map(x=>({...x,checked:api().view().flatMap(g=>g.entries).find(v=>v.key===x.key)?.checked}))},...api().view()]}
 function drawSettings(){const rows=$('settingsRows');rows.replaceChildren();const indicator=currentSettings==='Astrolojik Göstergeler',g=categories().find(g=>g.title===currentCategory);if(!g)return;for(const r of g.entries.filter(v=>norm(v.name).includes(norm($('settingsSearch').value))))rows.append(settingsRow(r,indicator?api().layer:api().setView));if(!indicator&&currentCategory==='Görünüm'){rows.append(button('Tam ekran',fullscreen),button('Harita Görselini Dışa Aktar (SVG)',()=>api().exportChart()),button('PNG olarak dışa aktar',()=>exportPng()));const l=el('label','Derece-dakika gösterimi'),s=el('select');for(const [v,t] of [['floor','Tamamlanan dakika'],['nearest','En yakın dakika (burç içi)']]){const o=el('option',t);o.value=v;s.append(o)}s.value=api().minute();s.onchange=()=>{api().setMinute(s.value);refreshChart()};l.append(s);rows.append(l)}}
 function openInline(name){safe(()=>{if(currentSettings===name)return closeInline();currentSettings=name;settings.hidden=false;$('settingsTitle').textContent=name;$('settingsSearch').hidden=name!=='Astrolojik Göstergeler';$('settingsSearch').value='';$('indicatorOptions').classList.toggle('active',name==='Astrolojik Göstergeler');$('viewOptions').classList.toggle('active',name==='Harita Görünümü');const cats=$('settingsCats');cats.replaceChildren();const groups=categories();currentCategory=groups[0].title;for(const g of groups){const b=button(g.title,()=>{currentCategory=g.title;$('settingsSearch').value='';for(const c of cats.children)c.classList.toggle('active',c===b);drawSettings();$('settingsRows').scrollTop=0});b.classList.toggle('active',g.title===currentCategory);cats.append(b)}drawSettings();settings.scrollIntoView({block:'nearest'})})}
-$('settingsSearch').oninput=drawSettings;$('indicatorOptions').onclick=()=>openInline('Astrolojik Göstergeler');$('viewOptions').onclick=()=>openInline('Harita Görünümü');$('chartFullscreen').onclick=fullscreen;$('settingsReset').onclick=()=>safe(()=>{if(currentSettings==='Astrolojik Göstergeler')api().resetLayers();else api().resetView();drawSettings();refreshChart()});
+$('settingsSearch').oninput=drawSettings;$('indicatorOptions').onclick=()=>openInline('Astrolojik Göstergeler');$('viewOptions').onclick=()=>safe(()=>{closeInline();showChartDisplay()});$('chartFullscreen').onclick=fullscreen;$('settingsReset').onclick=()=>safe(()=>{if(currentSettings==='Astrolojik Göstergeler')api().resetLayers();else api().resetView();drawSettings();refreshChart()});
 async function fullscreen(){const w=$('workspace'),active=w.classList.contains('anp-fullscreen');if(active){if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{});document.body.classList.remove('anp-fullscreen-fallback');w.classList.remove('anp-fullscreen');$('chartFullscreen').textContent='⛶';$('chartFullscreen').setAttribute('aria-label','Tam ekran');$('chartFullscreen').title='Tam ekran';$('viewOptions').hidden=false;home();return}closeInline();w.classList.add('anp-fullscreen');document.body.classList.add('anp-fullscreen-fallback');$('chartFullscreen').textContent='×';$('chartFullscreen').setAttribute('aria-label','Tam ekrandan çık');$('chartFullscreen').title='Tam ekrandan çık';$('viewOptions').hidden=true;try{await w.requestFullscreen?.()}catch{}}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('workspace').classList.contains('anp-fullscreen')){document.body.classList.remove('anp-fullscreen-fallback');$('workspace').classList.remove('anp-fullscreen');$('chartFullscreen').textContent='⛶';$('chartFullscreen').setAttribute('aria-label','Tam ekran');$('chartFullscreen').title='Tam ekran';$('viewOptions').hidden=false}});
 // Actual native results instead of prototype positions.

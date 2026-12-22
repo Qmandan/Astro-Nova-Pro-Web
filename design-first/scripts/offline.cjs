@@ -310,8 +310,10 @@ const server=http.createServer((req,res)=>{
     assert.equal(await page.locator('#moduleStudio.studioChartFocus').count(),0);
     await controls.getByRole('button',{name:'Harita görünümü',exact:true}).click();
     assert.equal(await page.locator('#detailTitle').innerText(),'Harita görünümü');
-    await page.getByRole('button',{name:'Kadran gösterim ayarları',exact:true}).click();
-    assert.equal(await page.locator('#studioYBody .anpDialSettings').evaluate(e=>e.open),true);
+    const degrees=page.locator('#detailContent [data-view-key=degree]');const previous=await degrees.isChecked();
+    const beforeAppearance=await svg.evaluate(e=>e.innerHTML);await degrees.setChecked(!previous);
+    assert.notEqual(await svg.evaluate(e=>e.innerHTML),beforeAppearance,'dial appearance must change drawn SVG');
+    await degrees.setChecked(previous);await page.locator('#closeDetail').click();
    }
    for(let i=0;i<16;i++)await controls.getByRole('button',{name:'Yakınlaştır',exact:true}).click();
    assert.ok(Math.abs((await svg.boundingBox()).width/w-5)<.05);
@@ -377,6 +379,13 @@ const server=http.createServer((req,res)=>{
    await bar.getByRole('button',{name:'Yakınlaştır',exact:true}).click();
    assert.ok((await svg.boundingBox()).width>before.width*1.2);
    assert.equal(await svg.evaluate(e=>e.outerHTML),markup,'visual zoom must not rewrite SVG');
+   assert.equal(await viewport.getAttribute('data-zoom'),'1.25');
+   await bar.getByRole('button',{name:'Harita görünümü',exact:true}).click();
+   assert.equal(await page.locator('#detailTitle').innerText(),'Harita görünümü');
+   const glyphs=page.locator('#detailContent [data-view-key=glyphs]'),checked=await glyphs.isChecked();
+   const drawn=await svg.evaluate(e=>e.innerHTML);await glyphs.setChecked(!checked);
+   assert.notEqual(await svg.evaluate(e=>e.innerHTML),drawn,'ring view setting must change the rendered SVG');
+   await glyphs.setChecked(checked);await page.locator('#closeDetail').click();
    assert.equal(await viewport.getAttribute('data-zoom'),'1.25');
    await assertChartSwipe('#studioYBody .chartViewport','#studioYBody');
    await bar.getByRole('button',{name:'Tam ekran',exact:true}).click();

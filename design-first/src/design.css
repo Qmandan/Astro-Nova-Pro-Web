@@ -637,3 +637,12 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 .developmentRow .developmentStage{font-weight:600;color:var(--text);line-height:1.4}
 
 .developmentRow .developmentSources{grid-column:1/-1;min-width:0;margin-top:4px}.developmentSources summary{cursor:pointer;color:var(--accent);padding:5px 0}.developmentSources p{overflow-wrap:anywhere}
+
+/* Shared chart appearance dialog: compact controls, native scrolling. */
+#chartZoom #viewOptions,#studioYBody .sharedChartControls .studyDisplay{flex:1.85 1 0;white-space:normal;line-height:1.15;font-size:clamp(11px,3vw,14px);padding-inline:4px}
+#detailContent.chartAppearance{display:flex;flex-direction:column;gap:8px}
+.chartAppearance .appearanceSections{display:grid;gap:6px}
+.chartAppearance .appearanceGroup{border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.chartAppearance .appearanceGroup summary{cursor:pointer;font-weight:600;padding:5px 0}
+.chartAppearance .appearanceGroup .optionRow{padding:8px 3px;margin:0}
+.chartAppearance .appearanceGroup>button{display:block;width:100%;margin-top:8px}

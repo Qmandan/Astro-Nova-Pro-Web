@@ -53,7 +53,12 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.layers().find(g=>g.title==='Kraliyet yıldızları').entries[0].checked),true);
   console.log('PASS royal stars, native settings, isolated vertical scroll');
   await page.locator('#viewOptions').click();
-  await page.locator('#settingsRows').getByRole('button',{name:'Tam ekran',exact:true}).click();
+  assert.equal(await page.locator('#detailTitle').innerText(),'Harita görünümü');
+  const deg=page.locator('#detailContent [data-view-key=deg]');
+  const was=await deg.isChecked();await deg.setChecked(!was);
+  assert.equal(await page.evaluate(()=>document.querySelector('#nativeRuntime').contentWindow.AstroNative.view().flatMap(g=>g.entries).find(x=>x.key==='deg').checked),!was);
+  await deg.setChecked(was);await page.locator('#closeDetail').click();
+  await page.locator('#chartFullscreen').click();
   await page.locator('#workspace.anp-fullscreen').waitFor();
   await page.locator('#chartFullscreen').click();
   await page.locator('#workspace:not(.anp-fullscreen)').waitFor();
@@ -630,10 +635,11 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.ok(Math.abs((await wheel.boundingBox()).width-originalWidth)<1);
   assert.equal(await wheel.evaluate(x=>x.outerHTML),await native.locator('#wheel svg').evaluate(x=>x.outerHTML));
   await page.locator('#viewOptions').click();
+  await page.locator('#detailContent summary').filter({hasText:'Harita görselini dışa aktar'}).click();
   const pngPending=page.waitForEvent('download');
   await page.getByRole('button',{name:'PNG olarak dışa aktar',exact:true}).click();
   const pngFile=await pngPending;assert.equal(fs.readFileSync(await pngFile.path()).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
-  await page.locator('#viewOptions').click();
+  await page.locator('#closeDetail').click();
   console.log('PASS actual planet inspector, native zoom/exact SVG and valid PNG export');
   await page.locator('#analysisTabs').getByRole('button',{name:'Açılar',exact:true}).click();
   await page.getByRole('button',{name:'Açı matrisi',exact:true}).click();
