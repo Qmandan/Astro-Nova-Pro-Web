@@ -72,7 +72,7 @@
     delete base.personId;return {...base,personName:textField(raw.personName??raw.name,160,"Analiz kişisi"),studio:{page:s.page,orb:checkedOrb(s.orb),cfg:c,weights:s.weights.slice(),sz:s.sz,formulas:s.formulas}};
   }
   const portablePerson=r=>({name:r.name,p:clone(r.p),refs:clone(r.refs),threshold:r.threshold,eventStep:r.eventStep,atlasTimeZone:r.atlasTimeZone??null,at:r.at,personGroup:r.personGroup||"",notes:r.notes||"",timeAccuracy:r.timeAccuracy});
-  const extraKeys=["anElementF","anMedMethodsS","anMedVisible","anFormula","anMinorPersonalV1","astro.rect.questions.v1"];
+  const extraKeys=["anElementF","anMedMethodsS","anMedVisible","anFormula","anMinorPersonalV1","astro.rect.questions.v1","anDesignModulePrefs","anDesignScanPrefs"];
   function exportPeople(){return {format:"AstroNova1",profiles:cases.filter(r=>!r.studio).map(portablePerson),groups:groupsList()}}
   function settingsBackup(){return {calc:Object.fromEntries(calcKeys.map(k=>[k,p[k]])),orbs:{chart:drawOptions.orb,study:orb},view:clone(drawOptions),layers:layerKeys.slice(),extras:Object.fromEntries(extraKeys.map(k=>[k,readJSON(k,null)]))}}
   function validateSettings(raw){
@@ -88,6 +88,7 @@
       if(k==="anElementF"){if(!Array.isArray(v)||v.length!==elementWeightsF.length||v.some(x=>!Number.isInteger(x)||x<0||x>1000))throw Error("Element puanları geçersiz.");extras[k]=v;}
       else if(k==="anMedVisible"){if(!Array.isArray(v)||v.length!==4||v.some(x=>typeof x!=="boolean"))throw Error("Medikal seçimler geçersiz.");extras[k]=v;}
       else if(k==="anFormula"){const N=names.slice(),X=L(chartDisplayTimeFilter(charts[0][E2],p.birthTimeStatus)).slice();appendLots(N,X,birthTimeStatus(p.birthTimeStatus)==="Bilinmiyor"?null:lotSect(dates[0],E2,+p.lon,+p.lat),true);const src=formulaSources(N,X);evaluateList(v,...src);extras[k]=v;}
+      else if(k==="anDesignModulePrefs"){extras[k]=validateModulePrefs(v);}
       else if(k==="anMinorPersonalV1"){extras[k]=minorBackupParse(JSON.stringify({format:"AstroNovaMinorPersonal",version:1,entries:v}));}
       else extras[k]=dataTree(v);
     }
@@ -116,7 +117,81 @@
     return {people:plan.people.length,analyses:plan.analyses.length,skipped:plan.skipped,groupsAdded:plan.groupsAdded};
   }
 
+
+  // Only reusable method/display options may be stored, never a person's data,
+  // event history, chart dates, search text, relocation coordinates or playback position.
+  const preferenceKey="anDesignModulePrefs";
+  const reuseKeys=new Set("afBonus afMode angleRule angleX approach ascS asp aspectBand astStation axisRule bonus bspTolerance comHouse contactCosmoOrb contactFamily contactGraphDays contactGraphMoving contactGraphPlanet contactGraphSecond contactGraphTargets contactSolarMethod davGeo dialFocus dirKey eSpan eVoc edays elA elB eleAsp extra fine firdarNodes graphBody harm harmOrigin horaryOrb horizon horizonDays houseE how interval matrix minorAsp modulo moonS motion mover order pane parA parB parKind parRadius parScope pasp pattern patternAspectOrb patternFamily patternOrb period picFilter picTransit picType pkey plimit pm pointSet preDays primaryTarget psense questionHouse r30Days r31Beam r31Burnt r31DayLord r31ElOrb r31Home r31Hour r31HourDay r31HouseGate r31MoonMal r31Next r31Phase r31Speed r31Topic r31TopicGate r32Method r32Prom r32RectShow r33ParDistance r33StarContact r34Ayan r34D60 r34DashaMethod r35AVBody r35AVOccupancy r35AVView r35Drishti r36Body r36Mercury r36View r37Extended r38Gaja r38Karaka r38Kema r38YogaAll r40Orbs r42Draw r42Focus r42House radius rate rdays relExactDays relExtraExact relForecastMode relForecastOrb relMinorOrb relUDial relUMixed relUOrb retroE returnDir returnN riseRule rplanet sens sense set single span stepAnim stepE stepR stride sunE synth temper tr trCusps trSet track tripMode uAxisMode uCustomLots uFocus ua uh ul uxDays uxOffset uxProgress uxSolar varga vocBodies vocClock vocDays weekday widthR zrContext".split(" "));
+  const reusable=k=>reuseKeys.has(k)||/^(?:ua|ast)\d{1,3}$/.test(k);
+  const defaultsCalc=Object.fromEntries(calcKeys.map(k=>[k,[...fields[k].options].find(o=>o.defaultSelected)?.value??fields[k].options[0].value]));
+  function validateModulePrefs(v){
+    if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).length>75)throw Error("Modül ayarları geçersiz.");
+    for(const [k,e] of Object.entries(v)){
+      if(!/^\d+$/.test(k)||+k<1||+k>75||!e||!e.cfg||typeof e.cfg!=="object"||Array.isArray(e.cfg)||Object.keys(e.cfg).some(x=>!reusable(x)))throw Error("Modül seçimi geçersiz.");
+      checkedOrb(e.orb);dataTree(e);
+      if(e.weights&&(![13,14].includes(+k)||!Array.isArray(e.weights)||e.weights.length!==5||e.weights.some(x=>!Number.isFinite(x)||x<0||x>99)))throw Error("Modül puanları geçersiz.");
+      if(e.medGeometry&&(+k!==75||![e.medGeometry.aspect,e.medGeometry.midpoint].every(x=>typeof x==="number"&&x>=0&&x<=5)))throw Error("Medikal orb geçersiz.");
+    }return v;
+  }
+  const savedPrefs=()=>{try{return validateModulePrefs(readJSON(preferenceKey,{}))}catch{return {}}};
+  const extrasForPage=n=>n===7?["anFormula"]:n===11?["anElementF"]:n===75?["anMedMethodsS","anMedVisible"]:[];
+  function moduleKeys(n){
+    const keys=new Set();
+    if(n===page&&!$("studio").hidden)for(const e of $("out")?.querySelectorAll("[data-key],[data-text],[data-u],[data-ast]")||[]){
+      const k=e.dataset.key??e.dataset.text??e.dataset.u??("ast"+e.dataset.ast);if(reusable(k))keys.add(k);
+    }
+    if(n===17)for(const k of Object.keys(cfg))if(/^(?:ua\d*|uh|ul|uFocus|uAxisMode|uCustomLots|uxDays|uxOffset|uxProgress|uxSolar|dialFocus|picFilter|picTransit|picType)$/.test(k))keys.add(k);
+    if(n===13||n===14)for(const k of ["afBonus","afMode"])keys.add(k);
+    if(n===60||$("out")?.querySelector("[data-r40]"))keys.add("r40Orbs");
+    return keys;
+  }
+  function setModuleSave(n){
+    requireReady();if(n!==page||$("studio").hidden)throw Error("Modül açık değil.");
+    const values=Object.fromEntries([...moduleKeys(n)].filter(k=>Object.hasOwn(cfg,k)).map(k=>[k,dataTree(cfg[k])]));
+    const prefs=savedPrefs(), entry={cfg:values,orb:checkedOrb(orb)};
+    if(n===13||n===14){entry.weights=weights.slice();entry.sz=sz;}
+    if(n===17&&drawOptions.dial)entry.dialView=dataTree(drawOptions.dial);
+    if(n===75)entry.medGeometry=dataTree(anSessionMedGeometry);
+    if(n===11&&elementSessionH){const w=elementSessionH.weights;if(w.some(v=>!Number.isInteger(v)||v<0||v>1000))throw Error("Element ağırlıkları geçersiz.");localStorage.setItem("anElementF",JSON.stringify(w));}prefs[n]=entry;localStorage.setItem(preferenceKey,JSON.stringify(prefs));
+    return entry;
+  }
+  function applyModuleSave(n){
+    requireReady();if(n!==page||$("studio").hidden)return false;
+    const entry=savedPrefs()[n];if(!entry){const initial=readJSON("anDesignOrbs",null)?.study??1;if(orb!==initial){orb=checkedOrb(initial);if($("orbs"))$("orbs").value=orb;study();}return false;}
+    const values=entry.cfg&&typeof entry.cfg==="object"?Object.fromEntries(Object.entries(entry.cfg).filter(([k])=>reusable(k))):{};
+    for(const k of moduleKeys(n))delete cfg[k];Object.assign(cfg,dataTree(values));
+    orb=checkedOrb(entry.orb);if($("orbs"))$("orbs").value=orb;
+    if((n===13||n===14)&&Array.isArray(entry.weights)&&entry.weights.length===5&&entry.weights.every(v=>Number.isFinite(v)&&v>=0&&v<=99)){weights=entry.weights.slice();sz=entry.sz!==false;}
+    if(n===17&&entry.dialView){drawOptions.dial=dataTree(entry.dialView);localStorage.setItem("anChartView",JSON.stringify(drawOptions));}
+    if(n===75&&entry.medGeometry){const g=entry.medGeometry;if([g.aspect,g.midpoint].every(v=>typeof v==="number"&&v>=0&&v<=5))anSessionMedGeometry=clone(g);}
+    study();return true;
+  }
+  function resetModuleSave(n){
+    requireReady();if(n!==page||$("studio").hidden)throw Error("Modül açık değil.");
+    const prefs=savedPrefs(),entry=prefs[n];delete prefs[n];localStorage.setItem(preferenceKey,JSON.stringify(prefs));
+    for(const k of [...moduleKeys(n),...Object.keys(entry?.cfg||{}).filter(reusable)])delete cfg[k];
+    for(const k of extrasForPage(n))localStorage.removeItem(k);
+    if(n===7){const pins=new Set(custom.map(([name],i)=>"lot:"+(8+i)+":"+name));layerKeys=layerKeys.filter(k=>!pins.has(k));localStorage.setItem("anLayers",JSON.stringify(layerKeys));custom=[];}if(n===11)elementSessionH=null;
+    if(n===13||n===14){delete cfg.afCells;delete cfg.afKey;weights=[5,4,3,2,1];sz=true;}
+    if(n===17){delete drawOptions.dial;localStorage.setItem("anChartView",JSON.stringify(drawOptions));}
+    if(n===75)anSessionMedGeometry={aspect:1.5,midpoint:1.5};
+    orb=readJSON("anDesignOrbs",null)?.study??1;if($("orbs"))$("orbs").value=orb;study();
+  }
+  function resetAllPreferences(){
+    requireReady();const old=clone(snap()),id=activePersonId;
+    for(const [k,v] of Object.entries(defaultsCalc))fields[k].value=v;
+    if(!run(false)){restore(old,true);activePersonId=id;throw Error("Varsayılan hesaplama ayarları uygulanamadı.");}
+    const changes={anDesignCalc:JSON.stringify(defaultsCalc),anDesignOrbs:JSON.stringify({chart:6,study:1}),anChartView:JSON.stringify({cusps:true,aspect:true,labels:true,orb:6}),anLayers:"[]",anVisibilityR18:"1",anDesignTheme:"dark",anPersonalChartView:null,[preferenceKey]:null,anDesignScanPrefs:null,anElementF:null,anMedMethodsS:null,anMedVisible:null,anFormula:null};
+    try{transaction(cases,groupsList(),changes)}catch(e){restore(old,true);activePersonId=id;throw e}
+    for(const k of Object.keys(cfg))if(reusable(k))delete cfg[k];
+    custom=[];delete cfg.afCells;delete cfg.afKey;weights=[5,4,3,2,1];sz=true;elementSessionH=null;anSessionMedGeometry={aspect:1.5,midpoint:1.5};
+    drawOptions={cusps:true,aspect:true,labels:true,orb:6};layerKeys=[];orb=1;applyView();render();return true;
+  }
+  function moduleDevelopment(){
+    return titles.map((title,i)=>{const n=i+1,profile=referenceProfile(n);return {page:n,title,partial:partial.includes(n),source:!!profile?.primary?.length,status:profile?.status||"Kaynak profili belirlenmedi",rule:profile?.rule||"",evidence:!!profile&&/kısmi (?:sayısal|formül|kaynak|yöntem)|denetimi|testleri geçti|denetim \(koşullu\)|kaynak\/sayısal denetim/i.test(profile.status)&&!/denetim açık|kabulü yok/i.test(profile.status)};});
+  }
   window.AstroNative = Object.freeze({
+    setModuleSave,applyModuleSave,resetModuleSave,resetAllPreferences,moduleDevelopment,
     ready:()=>Boolean(sw&&charts&&p&&$("wheel").querySelector("svg")),
     state:()=>{requireReady();return {p:clone(p),name:caseName,mode,zone:calculatedZone,identity:$("chartOwner").textContent,engine:p.engine,slots:clone(snap())};},
     chart:()=>{requireReady();return $("wheel").querySelector("svg")?.outerHTML;},

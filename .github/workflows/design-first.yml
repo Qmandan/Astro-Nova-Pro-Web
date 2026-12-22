@@ -103,7 +103,7 @@ jobs:
           python design-first/scripts/build.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm install --no-save playwright
-      - name: All 100 approved menu entries
+      - name: All 103 approved menu entries
         run: node design-first/scripts/audit.cjs
       - name: Record menu audit tested file hashes
         run: python design-first/scripts/verify_release.py --write --report design-preview-menu-release.json --commit "${{ github.sha }}"

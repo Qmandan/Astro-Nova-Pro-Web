@@ -42,7 +42,7 @@ const server=http.createServer((req,res)=>{const f=path.resolve(root,'.'+decodeU
    await closeModal();opened.push(title);
   }
   assert.equal(opened.length,new Set(opened).size);
-  assert.equal(opened.length,100);
+  assert.equal(opened.length,103);
   assert.ok(provenanceChecks>=30,'source placement checked across modules: '+provenanceChecks);
   console.log('PASS source and validation metadata at the end of '+provenanceChecks+' module routes');
   // Remaining native pages are deliberate home/secondary destinations.

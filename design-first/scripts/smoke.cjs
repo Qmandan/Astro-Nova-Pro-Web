@@ -91,7 +91,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const leave=async()=>{await page.locator('#studioYChart').click();await page.locator('#moduleStudio[open]').waitFor({state:'hidden'})};
   // Stage 10: bilingual, order-independent catalog search and exact return context.
   await page.locator('#more').click();
-  assert.equal(await page.locator('#moduleGroups [data-module]').count(),100);
+  assert.equal(await page.locator('#moduleGroups [data-module]').count(),103);
   for(const [query,title] of [['return solar','Solar Return'],['gunes donusu','Solar Return'],['22,5 dial','22.5° Kadran'],['uranian asteroids','Asteroitler']]){
    await page.locator('#moduleSearch').fill(query);
    assert.deepEqual(await page.locator('#moduleGroups [data-module]').evaluateAll(nodes=>nodes.map(n=>n.dataset.module)),[title],query);
@@ -100,7 +100,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('#moduleSearch').fill('no-such-astro-technique-zzzz');
   assert.equal(await page.locator('#moduleGroups [data-module]').count(),0);
   await page.locator('#clearModuleSearch').click();
-  assert.equal(await page.locator('#moduleGroups [data-module]').count(),100);
+  assert.equal(await page.locator('#moduleGroups [data-module]').count(),103);
   await page.locator('#categoryJump').getByRole('button',{name:'Haritalar',exact:true}).click();
   assert.equal(await page.locator('#categoryJump button[aria-pressed=true]').innerText(),'Haritalar');
   const lastTile=page.locator('[data-module="Doğum öncesi faz"]');
@@ -700,6 +700,53 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await page.locator('[data-archive-page="-2"]').click();await page.locator('#archiveSearch').waitFor();await leave();
   await enter('Element ve Mizaç','Mizaç Hesaplama');await page.locator('#legacyTemperament').click();assert.equal((await screen()).page,12);await page.locator('#legacyTemperament').click();assert.equal((await screen()).page,75);await leave();
   console.log('PASS native archive search/history/report coverage and legacy temperament route');
+
+  // Update controls must be reachable only through Settings.
+  assert.equal(await page.locator('#pwaReleaseControls').isVisible(),false);
+  await enter('Ayarlar','Güncelleme Kontrolü');
+  await page.locator('#pwaReleaseControls').waitFor({state:'visible'});
+  assert.equal(await page.locator('#offlineStatus').isVisible(),true);
+  await page.locator('#closeDetail').click();
+  assert.equal(await page.locator('#pwaReleaseControls').isVisible(),false);
+  await enter('Ayarlar','Geliştirme Durumu');
+  assert.ok(await page.locator('#developmentList .developmentRow').count()>80);
+  assert.ok(await page.locator('#developmentList progress').evaluateAll(nodes=>nodes.every(n=>n.value>=25&&n.value<=75)));
+  await page.getByRole('searchbox',{name:'Geliştirme durumunda modül ara'}).fill('Uranyen');
+  assert.ok(await page.locator('#developmentList .developmentRow').count()>0);
+  await page.locator('#closeDetail').click();
+  // A saved animation setting is applied again after closing the module and a reload.
+  await enter('Haritalar','Transit animasyonu');
+  const stepSelector='#studioYBody [data-key="stepAnim"]';
+  await page.locator(stepSelector).selectOption('0');
+  await page.locator('#studioOptionsOpen').click();
+  await page.locator('#modulePreferenceDetails summary').click();
+  await page.locator('#modulePrefsSave').click();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('anDesignModulePrefs'))['61'].cfg.stepAnim),0);
+  await page.locator('#studioOptionsClose').click();await leave();
+  await page.reload({waitUntil:'domcontentloaded'});await page.locator('html[data-engine=ready]').waitFor({timeout:120000});
+  await enter('Haritalar','Transit animasyonu');
+  assert.equal(await page.locator(stepSelector).inputValue(),'0');
+  await page.locator('#studioOptionsOpen').click();await page.locator('#modulePreferenceDetails summary').click();
+  await page.locator('#modulePrefsReset').click();
+  assert.equal(await page.locator(stepSelector).inputValue(),'2');
+  assert.equal(await page.evaluate(()=>Object.hasOwn(JSON.parse(localStorage.getItem('anDesignModulePrefs')),'61')),false);
+  await page.locator('#studioOptionsClose').click();await leave();
+  // Formula definitions are already persisted by the native validated editor.
+  await enter('Uranyen','Formül atölyesi');
+  await page.locator('#native-ui-fnName').fill('Tercih test formülü');
+  await page.locator('#native-ui-fnExpr').fill('Orta(Güneş; Ay)');
+  await page.locator('#native-ui-addF').click();
+  await page.locator('#native-ui-fnSaved').getByText('Tercih test formülü',{exact:true}).waitFor();
+  await leave();await enter('Uranyen','Formül atölyesi');
+  await page.locator('#native-ui-fnSaved').getByText('Tercih test formülü',{exact:true}).waitFor();
+  await leave();
+  const beforeReset=await page.evaluate(()=>{const api=document.querySelector('#nativeRuntime').contentWindow.AstroNative;return {people:api.exportPeople().profiles,analyses:api.exportWorkspace().analyses,groups:api.exportPeople().groups}});
+  await enter('Ayarlar','Varsayılan Ayarlar');await page.locator('#resetAllPreferences').click();
+  await page.getByText('Varsayılan ayarlar uygulandı.',{exact:true}).waitFor();
+  const afterReset=await page.evaluate(()=>{const api=document.querySelector('#nativeRuntime').contentWindow.AstroNative;return {people:api.exportPeople().profiles,analyses:api.exportWorkspace().analyses,groups:api.exportPeople().groups,orbs:api.orbPrefs(),formula:localStorage.getItem('anFormula')}});
+  assert.deepEqual(afterReset.people,beforeReset.people);assert.deepEqual(afterReset.analyses,beforeReset.analyses);assert.deepEqual(afterReset.groups,beforeReset.groups);assert.deepEqual(afterReset.orbs,{chart:6,study:1});assert.equal(afterReset.formula,null);
+  await page.locator('#closeDetail').click();
+  console.log('PASS Settings-only update controls, development criteria, persistent module choices, formula persistence and archive-safe reset');
   assert.deepEqual(errors,[],'uncaught JS errors');
   await page.screenshot({path:'design-preview-mobile.png',fullPage:true});
  }finally{await browser.close();server.close()}

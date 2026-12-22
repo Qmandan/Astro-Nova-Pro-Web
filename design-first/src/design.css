@@ -630,3 +630,5 @@ body:not(.light) :is(#workspace .chart,#studioYBody .native-work,#detailContent 
 
 /* Full-screen charts contain only the chart and its controls, never release controls. */
 #workspace:is(:fullscreen,.anp-fullscreen) :is(#offlineStatus,#pwaReleaseControls){display:none!important}
+
+#pwaSettings[hidden]{display:none!important}#pwaSettings{padding:8px 0}#pwaSettings #pwaReleaseControls{justify-content:center} .developmentRow{display:grid;grid-template-columns:1fr auto;gap:5px 10px;padding:10px;border-bottom:1px solid var(--line)}.developmentRow progress,.developmentRow small{grid-column:1/-1;width:100%}.developmentRow progress{accent-color:var(--accent);height:8px}.developmentList h3{margin:16px 0 4px}
